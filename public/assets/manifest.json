@@ -1,0 +1,225 @@
+{
+  "manifestVersion": 1,
+  "project": "Desert Outrun: Last Fuel",
+  "generatedAt": "2026-12-27",
+  "notes": "All assets listed below are verified local files downloaded into /public/assets/. External downloads from Quaternius (Google Drive) and Kenney (bot-protected download endpoint) require manual user import.",
+  "assets": [
+    {
+      "id": "char_soldier",
+      "name": "Rigged Tactical Human (Soldier)",
+      "category": "characters",
+      "localPath": "/assets/characters/soldier.glb",
+      "sizeKB": 2110,
+      "format": "GLB",
+      "animations": ["Idle", "Walk", "Run", "TPose"],
+      "sourceUrl": "https://github.com/mrdoob/three.js/blob/dev/examples/models/gltf/Soldier.glb",
+      "creator": "Three.js / Mixamo Vanguard sample",
+      "license": "MIT (Three.js examples repository)",
+      "attribution": "Included in Three.js examples (https://github.com/mrdoob/three.js)."
+    },
+    {
+      "id": "char_cesium_man",
+      "name": "Rigged Civilian Human (CesiumMan)",
+      "category": "characters",
+      "localPath": "/assets/characters/cesium_man.glb",
+      "sizeKB": 428,
+      "format": "GLB",
+      "animations": ["anim_0 (Walk cycle)"],
+      "sourceUrl": "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan",
+      "creator": "Cesium",
+      "license": "CC BY 4.0",
+      "attribution": "CesiumMan © 2017 Cesium, licensed under CC BY 4.0."
+    },
+    {
+      "id": "char_robot_hero",
+      "name": "Rigged Mech Hero (RobotExpressive)",
+      "category": "characters",
+      "localPath": "/assets/characters/robot_hero.glb",
+      "sizeKB": 453,
+      "format": "GLB",
+      "animations": ["Idle", "Walking", "Running", "Jump", "Punch", "Death", "Sitting", "Standing", "Wave", "ThumbsUp"],
+      "sourceUrl": "https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/RobotExpressive",
+      "creator": "Tomás Laulhé (modifications by Don McCurdy)",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
+    },
+    {
+      "id": "veh_utility_truck",
+      "name": "Utility Box Truck (CesiumMilkTruck)",
+      "category": "vehicles",
+      "localPath": "/assets/vehicles/utility_truck.glb",
+      "sizeKB": 361,
+      "format": "GLB",
+      "animations": ["Wheels"],
+      "sourceUrl": "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMilkTruck",
+      "creator": "Cesium",
+      "license": "CC BY 4.0",
+      "attribution": "CesiumMilkTruck © 2015 Cesium, licensed under CC BY 4.0."
+    },
+    {
+      "id": "prop_metal_jerrycan",
+      "name": "Metal Fuel Jerrycan",
+      "category": "props",
+      "localPath": "/assets/props/metal_jerrycan/metal_jerrycan_1k.gltf",
+      "sizeKB": 2963,
+      "format": "glTF 2.0 (1K PBR)",
+      "sourceUrl": "https://polyhaven.com/a/metal_jerrycan",
+      "creator": "Poly Haven",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
+    },
+    {
+      "id": "prop_barrel_01",
+      "name": "Weathered Metal Barrel",
+      "category": "props",
+      "localPath": "/assets/props/barrel_01/Barrel_01_1k.gltf",
+      "sizeKB": 677,
+      "format": "glTF 2.0 (1K PBR)",
+      "sourceUrl": "https://polyhaven.com/a/Barrel_01",
+      "creator": "Poly Haven",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
+    },
+    {
+      "id": "prop_ammo_box",
+      "name": "Military Ammo Box",
+      "category": "props",
+      "localPath": "/assets/props/ammo_box/ammo_box_1k.gltf",
+      "sizeKB": 1438,
+      "format": "glTF 2.0 (1K PBR)",
+      "sourceUrl": "https://polyhaven.com/a/ammo_box",
+      "creator": "Poly Haven",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
+    },
+    {
+      "id": "prop_medical_box",
+      "name": "Field Medical Supply Box",
+      "category": "props",
+      "localPath": "/assets/props/medical_box/medical_box_1k.gltf",
+      "sizeKB": 1929,
+      "format": "glTF 2.0 (1K PBR)",
+      "sourceUrl": "https://polyhaven.com/a/medical_box",
+      "creator": "Poly Haven",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
+    },
+    {
+      "id": "prop_portable_searchlight",
+      "name": "Portable Tactical Searchlight",
+      "category": "props",
+      "localPath": "/assets/props/portable_searchlight/portable_searchlight_1k.gltf",
+      "sizeKB": 1880,
+      "format": "glTF 2.0 (1K PBR)",
+      "sourceUrl": "https://polyhaven.com/a/portable_searchlight",
+      "creator": "Poly Haven",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
+    },
+    {
+      "id": "prop_old_military_crate",
+      "name": "Old Military Wooden Crate",
+      "category": "props",
+      "localPath": "/assets/props/old_military_crate/old_military_crate_1k.gltf",
+      "sizeKB": 2437,
+      "format": "glTF 2.0 (1K PBR)",
+      "sourceUrl": "https://polyhaven.com/a/old_military_crate",
+      "creator": "Poly Haven",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
+    },
+    {
+      "id": "prop_concrete_road_barrier_02",
+      "name": "Concrete Road Barrier",
+      "category": "props",
+      "localPath": "/assets/props/concrete_road_barrier_02/concrete_road_barrier_02_1k.gltf",
+      "sizeKB": 2860,
+      "format": "glTF 2.0 (1K PBR)",
+      "sourceUrl": "https://polyhaven.com/a/concrete_road_barrier_02",
+      "creator": "Poly Haven",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
+    },
+    {
+      "id": "env_street_lamp_01",
+      "name": "Classic Street Lamp",
+      "category": "environment",
+      "localPath": "/assets/environment/street_lamp_01/street_lamp_01_1k.gltf",
+      "sizeKB": 2115,
+      "format": "glTF 2.0 (1K PBR)",
+      "sourceUrl": "https://polyhaven.com/a/street_lamp_01",
+      "creator": "Poly Haven",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
+    },
+    {
+      "id": "tex_asphalt_01",
+      "name": "Asphalt 01 PBR Texture Set",
+      "category": "textures",
+      "localPath": "/assets/textures/asphalt_01/",
+      "files": ["diff.jpg", "nor.jpg", "rough.jpg"],
+      "sizeKB": 2267,
+      "format": "JPG 1K (Diffuse, Normal GL, Roughness)",
+      "sourceUrl": "https://polyhaven.com/a/asphalt_01",
+      "creator": "Poly Haven",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
+    },
+    {
+      "id": "tex_aerial_sand",
+      "name": "Aerial Desert Sand PBR Texture Set",
+      "category": "textures",
+      "localPath": "/assets/textures/aerial_sand/",
+      "files": ["diff.jpg", "nor.jpg", "rough.jpg"],
+      "sizeKB": 1330,
+      "format": "JPG 1K (Diffuse, Normal GL, Roughness)",
+      "sourceUrl": "https://polyhaven.com/a/aerial_sand",
+      "creator": "Poly Haven",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
+    },
+    {
+      "id": "tex_aerial_grass_rock",
+      "name": "Aerial Grass & Rock PBR Texture Set",
+      "category": "textures",
+      "localPath": "/assets/textures/aerial_grass_rock/",
+      "files": ["diff.jpg", "nor.jpg", "rough.jpg"],
+      "sizeKB": 1888,
+      "format": "JPG 1K (Diffuse, Normal GL, Roughness)",
+      "sourceUrl": "https://polyhaven.com/a/aerial_grass_rock",
+      "creator": "Poly Haven",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
+    }
+  ],
+  "manualImportRecommended": [
+    {
+      "name": "Quaternius Ultimate Modular Characters",
+      "targetFolder": "/public/assets/characters/",
+      "sourceUrl": "https://quaternius.com/packs/ultimatemodularcharacters.html",
+      "license": "CC0 1.0",
+      "reason": "Download hosted on Google Drive (requires browser download)."
+    },
+    {
+      "name": "Quaternius Ultimate Modular Women",
+      "targetFolder": "/public/assets/characters/",
+      "sourceUrl": "https://quaternius.com/packs/ultimatemodularwomen.html",
+      "license": "CC0 1.0",
+      "reason": "Download hosted on Google Drive (requires browser download)."
+    },
+    {
+      "name": "Quaternius Cars / Vehicle Packs",
+      "targetFolder": "/public/assets/vehicles/",
+      "sourceUrl": "https://quaternius.com/packs/cars.html",
+      "license": "CC0 1.0",
+      "reason": "Download hosted on Google Drive (requires browser download)."
+    },
+    {
+      "name": "Kenney Car Kit & City Kit",
+      "targetFolder": "/public/assets/vehicles/ & /public/assets/buildings/",
+      "sourceUrl": "https://kenney.nl/assets/car-kit",
+      "license": "CC0 1.0",
+      "reason": "Automated download endpoint returned HTML error page; download manually via browser."
+    }
+  ]
+}

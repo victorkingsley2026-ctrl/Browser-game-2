@@ -1,0 +1,6 @@
+{
+  "name": "Desert Outrun: Last Fuel",
+  "description": "A 3D open-world desert survival driving game. Collect five fuel containers across dunes and ruined highways before the sandstorm overtakes you.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
