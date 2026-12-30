@@ -655,7 +655,7 @@ export function createBuggyModel(textures: ProceduralTextureSet): BuggyRig {
       groundClearance,
       elapsed,
     }) {
-      chassis.position.y = heave;
+      chassis.position.y = Math.max(-0.06, heave);
       chassis.rotation.x = pitch;
       chassis.rotation.z = roll;
       // Animate cockpit steering wheel live with front wheel steer angle
@@ -663,7 +663,7 @@ export function createBuggyModel(textures: ProceduralTextureSet): BuggyRig {
 
       for (let i = 0; i < 4; i++) {
         const w = wheels[i];
-        w.pivot.position.y = w.restPos.y + suspOffsets[i];
+        w.pivot.position.y = w.restPos.y + Math.max(-0.14, suspOffsets[i]);
         w.pivot.rotation.y = w.isFront ? steerAngle : 0;
         w.spinGroup.rotation.x = wheelSpin;
       }
@@ -678,7 +678,7 @@ export function createBuggyModel(textures: ProceduralTextureSet): BuggyRig {
 
       const shadowScale = THREE.MathUtils.clamp(1 + groundClearance * 0.14, 1, 1.8);
       shadowPlane.scale.set(shadowScale, 1, shadowScale);
-      shadowPlane.position.y = 0.09 - groundClearance;
+      shadowPlane.position.y = 0.04 - groundClearance;
       shadowMat.opacity = THREE.MathUtils.clamp(0.56 - groundClearance * 0.16, 0.08, 0.56);
     },
     dispose() {

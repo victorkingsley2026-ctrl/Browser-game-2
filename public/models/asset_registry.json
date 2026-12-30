@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-30T14:44:31.661Z",
+  "assets": [
+    {
+      "id": "barrel_03",
+      "name": "Barrel 03",
+      "category": "environment",
+      "source": "polyhaven",
+      "license": "CC0 1.0",
+      "format": "gltf",
+      "localPath": "/models/environment/barrel_03/barrel_03_1k.gltf",
+      "sourceUrl": "https://polyhaven.com/a/barrel_03",
+      "polycount": 1473,
+      "sizeBytes": 574136,
+      "downloadedAt": "2026-12-30T14:44:30.877Z",
+      "thumbnailUrl": "https://cdn.polyhaven.com/asset_img/thumbs/barrel_03.png?width=256"
+    },
+    {
+      "id": "old_tyre",
+      "name": "Old Tyre",
+      "category": "environment",
+      "source": "polyhaven",
+      "license": "CC0 1.0",
+      "format": "gltf",
+      "localPath": "/models/environment/old_tyre/old_tyre_1k.gltf",
+      "sourceUrl": "https://polyhaven.com/a/old_tyre",
+      "polycount": 2880,
+      "sizeBytes": 2237203,
+      "downloadedAt": "2026-12-30T14:44:31.061Z",
+      "thumbnailUrl": "https://cdn.polyhaven.com/asset_img/thumbs/old_tyre.png?width=256"
+    },
+    {
+      "id": "wooden_crate_02",
+      "name": "Wooden Crate 02",
+      "category": "environment",
+      "source": "polyhaven",
+      "license": "CC0 1.0",
+      "format": "gltf",
+      "localPath": "/models/environment/wooden_crate_02/wooden_crate_02_1k.gltf",
+      "sourceUrl": "https://polyhaven.com/a/wooden_crate_02",
+      "polycount": 5176,
+      "sizeBytes": 2236220,
+      "downloadedAt": "2026-12-30T14:44:31.238Z",
+      "thumbnailUrl": "https://cdn.polyhaven.com/asset_img/thumbs/wooden_crate_02.png?width=256"
+    },
+    {
+      "id": "moon_rock_02",
+      "name": "Moon Rock 02",
+      "category": "environment",
+      "source": "polyhaven",
+      "license": "CC0 1.0",
+      "format": "gltf",
+      "localPath": "/models/environment/moon_rock_02/moon_rock_02_1k.gltf",
+      "sourceUrl": "https://polyhaven.com/a/moon_rock_02",
+      "polycount": 6194,
+      "sizeBytes": 1517574,
+      "downloadedAt": "2026-12-30T14:44:31.401Z",
+      "thumbnailUrl": "https://cdn.polyhaven.com/asset_img/thumbs/moon_rock_02.png?width=256"
+    },
+    {
+      "id": "shrub_sorrel_01",
+      "name": "Shrub Sorrel 01",
+      "category": "vegetation",
+      "source": "polyhaven",
+      "license": "CC0 1.0",
+      "format": "gltf",
+      "localPath": "/models/vegetation/shrub_sorrel_01/shrub_sorrel_01_1k.gltf",
+      "sourceUrl": "https://polyhaven.com/a/shrub_sorrel_01",
+      "polycount": 3319,
+      "sizeBytes": 1186333,
+      "downloadedAt": "2026-12-30T14:44:31.536Z",
+      "thumbnailUrl": "https://cdn.polyhaven.com/asset_img/thumbs/shrub_sorrel_01.png?width=256"
+    },
+    {
+      "id": "aarfontein_dusk",
+      "name": "Aarfontein Dusk",
+      "category": "hdri",
+      "source": "polyhaven",
+      "license": "CC0 1.0",
+      "format": "hdr",
+      "localPath": "/hdri/aarfontein_dusk_1k.hdr",
+      "sourceUrl": "https://polyhaven.com/a/aarfontein_dusk",
+      "polycount": 0,
+      "sizeBytes": 1597055,
+      "downloadedAt": "2026-12-30T14:44:31.661Z",
+      "thumbnailUrl": "https://cdn.polyhaven.com/asset_img/thumbs/aarfontein_dusk.png?width=256"
+    }
+  ]
+}

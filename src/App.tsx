@@ -1,405 +1,413 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import { GameViewport } from './components/GameViewport';
-import { createInitialWeapons } from './game/actionSystem';
-import { DEFAULT_LOADOUT, detectDefaultQuality } from './game/constants';
-import type { GameEngine } from './game/engine';
-import { WORLD_MAPS } from './game/maps';
-import { createDefaultProgression, loadProgression } from './game/progression';
-import type {
-  BuggyLoadout,
-  CharacterId,
-  ControlSettings,
-  GraphicsQuality,
-  HudSnapshot,
-  MapId,
-  PlayModeId,
-  RadioStationId,
-  SuperheroAbilityId,
-  VehicleId,
-} from './game/types';
+import { useEffect, useRef, useState } from 'react';
+import { detectDefaultQuality } from './game/constants';
+import { GameEngine } from './game/engine';
+import type { HudSnapshot, PhotoFilterId } from './game/types';
+import { AssetAssistantModal } from './ui/AssetAssistantModal';
 import { CharacterScreen } from './ui/CharacterScreen';
 import { GameHud } from './ui/GameHud';
 import { GarageScreen } from './ui/GarageScreen';
 import { MapSelectScreen } from './ui/MapSelectScreen';
-import { WorldMapModal } from './ui/MiniMap';
 import { OverlayScreens } from './ui/OverlayScreens';
+import { PhotoModeOverlay } from './ui/PhotoModeOverlay';
+import {
+  ChallengesModal,
+  MissionsModal,
+  NpcDialogueModal,
+  SettingsModal,
+  TaxiFareModal,
+  WardrobeModal,
+  WeaponStoreModal,
+} from './ui/ShopModals';
 import { TouchControls } from './ui/TouchControls';
 
-function detectTouchDevice(): boolean {
-  if (typeof window === 'undefined') return false;
-  return (
-    window.matchMedia?.('(pointer: coarse)').matches ||
-    'ontouchstart' in window ||
-    navigator.maxTouchPoints > 0
-  );
+function getPhotoFilterCss(filter: PhotoFilterId): string {
+  switch (filter) {
+    case 'cinematic':
+      return 'contrast(1.16) saturate(0.88) brightness(0.96)';
+    case 'wasteland':
+      return 'sepia(0.32) contrast(1.18) saturate(1.1) brightness(0.95)';
+    case 'sunset':
+      return 'sepia(0.24) saturate(1.38) hue-rotate(-14deg) contrast(1.08)';
+    case 'noir':
+      return 'grayscale(1) contrast(1.28) brightness(0.96)';
+    default:
+      return 'none';
+  }
 }
 
-export default function App() {
-  const initialQuality = useMemo<GraphicsQuality>(() => detectDefaultQuality(), []);
-  const initialProgression = useMemo(
-    () => (typeof window === 'undefined' ? createDefaultProgression() : loadProgression()),
-    []
-  );
-  const initialMap = WORLD_MAPS[initialProgression.selectedMap] ?? WORLD_MAPS.dustland;
-
+export function App() {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
-  const [inputManager, setInputManager] = useState<GameEngine['input'] | null>(null);
-  const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => detectTouchDevice());
-  const [mapOpen, setMapOpen] = useState(false);
+  const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [contextLost, setContextLost] = useState(false);
 
-  const [hud, setHud] = useState<HudSnapshot>({
-    phase: 'title',
-    playMode: 'survival',
-    controlMode: 'vehicle',
-    selectedMap: initialMap.id,
-    selectedMapName: initialMap.name,
-    selectedCharacter: initialProgression.selectedCharacter,
-    vehicleId: initialProgression.selectedVehicle === 'truck' ? 'truck' : 'buggy',
-    energyShieldActive: false,
-    superSpeedActive: false,
-    abilityCooldowns: {
-      super_jump: 0,
-      super_speed: 0,
-      energy_shield: 0,
-      energy_pulse: 0,
-    },
-    countdownValue: 0,
-    defeatReason: null,
-    speedKmh: 0,
-    health: 100,
-    fuel: 100,
-    boost: 100,
-    boosting: false,
-    gear: 'N',
-    collected: 0,
-    totalFuel: initialMap.fuelNodes.length,
-    suppliesFound: 0,
-    totalSupplies: initialMap.supplyCaches.length,
-    checkpointsHit: 0,
-    totalCheckpoints: initialMap.checkpoints.length,
-    stormTimeLeft: initialMap.stormDurationSec,
-    stormDistance: 100,
-    inStorm: false,
-    elapsedTime: 0,
-    bestTimeSec: null,
-    distanceDriven: 0,
-    targetBearingDeg: 0,
-    targetDistance: 94,
-    targetLabel: initialMap.fuelNodes[0].label,
-    cameraMode: 'chase',
-    quality: initialQuality,
-    muted: false,
-    radioStation: 'off',
-    isOnRoad: true,
-    playerHealth: 100,
-    ammo: 12,
-    magSize: 12,
-    reserveAmmo: 60,
-    reloading: false,
-    aiming: false,
-    crouching: false,
-    nearVehicle: false,
-    nearInteractNpc: null,
-    nearCollectible: null,
-    damageFlash: 0,
-    stormIntensity: 0,
-    npcsDefeated: 0,
-    controlSettings: {
-      touchSensitivity: 1.0,
-      joystickScale: 1.0,
-      buttonScale: 1.0,
-      buttonOpacity: 0.85,
-    },
-    loadout: DEFAULT_LOADOUT,
-    weapons: createInitialWeapons(),
-    activeWeaponIndex: 2,
-    lastEventText: '',
-    lastEventId: 0,
-    outpostMissionStep: 0,
-    outpostMissionTotal: initialMap.id === 'countryside' ? 5 : 0,
-    outpostMissionTitle: initialMap.id === 'countryside' ? 'Explore Forward Outpost' : '',
-    outpostMissionHint:
-      initialMap.id === 'countryside' ? 'Drive through the south checkpoint gate' : '',
-    postProcessingEnabled: initialQuality !== 'low',
-    mapData: {
-      mapId: initialMap.id,
-      mapName: initialMap.name,
-      playableRadius: initialMap.playableRadius,
-      hasOcean: initialMap.atmosphere.hasOcean,
-      hasStorm: initialMap.atmosphere.hasStorm,
-      playerX: initialMap.startPos.x,
-      playerZ: initialMap.startPos.z,
-      playerYaw: initialMap.startPos.yaw,
-      stormZ: initialMap.stormStartZ,
-      fuelNodes: initialMap.fuelNodes.map((f) => ({ ...f, collected: false })),
-      supplyCaches: initialMap.supplyCaches.map((s) => ({ ...s, collected: false })),
-      checkpoints: initialMap.checkpoints.map((c) => ({
-        id: c.id,
-        index: c.index,
-        x: c.x,
-        z: c.z,
-        reached: false,
-      })),
-      landmarks: initialMap.landmarks,
-      opponents: [],
-    },
-    progression: initialProgression,
-  });
+  const [storeOpen, setStoreOpen] = useState(false);
+  const [wardrobeOpen, setWardrobeOpen] = useState(false);
+  const [missionsOpen, setMissionsOpen] = useState(false);
+  const [challengesOpen, setChallengesOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [layoutEditOpen, setLayoutEditOpen] = useState(false);
+  const [assetsOpen, setAssetsOpen] = useState(false);
+  const [isPortraitMobile, setIsPortraitMobile] = useState(false);
 
   useEffect(() => {
-    const mq = window.matchMedia?.('(pointer: coarse)');
-    if (!mq) return;
-    const onChange = () => setIsTouchDevice(detectTouchDevice());
-    mq.addEventListener?.('change', onChange);
-    return () => mq.removeEventListener?.('change', onChange);
+    const checkOrientation = () => {
+      const mobile =
+        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+        window.matchMedia?.('(pointer: coarse)').matches ||
+        window.innerWidth <= 900;
+      const portrait = window.innerHeight > window.innerWidth * 1.05;
+      setIsPortraitMobile(Boolean(mobile && portrait));
+    };
+    checkOrientation();
+    window.addEventListener('resize', checkOrientation);
+    window.addEventListener('orientationchange', checkOrientation);
+    return () => {
+      window.removeEventListener('resize', checkOrientation);
+      window.removeEventListener('orientationchange', checkOrientation);
+    };
   }, []);
 
-  const handleEngineReady = useCallback((engine: GameEngine | null) => {
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const initQuality = detectDefaultQuality();
+
+    const engine = new GameEngine(el, initQuality, {
+      onHudUpdate: (snapshot) => setHud(snapshot),
+      onOpenStore: () => setStoreOpen(true),
+      onOpenGarage: () => engineRef.current?.openGarage(),
+      onWebGLContextLost: () => setContextLost(true),
+    });
     engineRef.current = engine;
-    setInputManager(engine ? engine.input : null);
+
+    return () => {
+      engine.dispose();
+      engineRef.current = null;
+    };
   }, []);
 
-  const handleStart = useCallback(() => {
-    setMapOpen(false);
-    engineRef.current?.startGame();
-  }, []);
+  if (contextLost) {
+    return (
+      <div className="fixed inset-0 flex items-center justify-center bg-stone-950 p-6 text-center text-stone-100">
+        <div className="max-w-sm space-y-3 rounded-xl border border-stone-700 bg-stone-900 p-5">
+          <h2 className="text-base font-black uppercase text-amber-300">
+            Graphics Context Interrupted
+          </h2>
+          <p className="text-xs text-stone-300">
+            Reload the page to restore the 3D viewport.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-black text-stone-950"
+          >
+            Reload Game
+          </button>
+        </div>
+      </div>
+    );
+  }
 
-  const handleOpenMaps = useCallback(() => {
-    setMapOpen(false);
-    engineRef.current?.openMaps();
-  }, []);
+  const eng = engineRef.current;
+  const isTouchDevice =
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(pointer: coarse)').matches && navigator.maxTouchPoints > 0);
+  const photoActive = Boolean(hud?.photoMode.active);
+  const photoFilterCss = photoActive && hud ? getPhotoFilterCss(hud.photoMode.filter) : 'none';
 
-  const handleOpenCharacters = useCallback(() => {
-    setMapOpen(false);
-    engineRef.current?.openCharacters();
-  }, []);
-
-  const handleOpenGarage = useCallback(() => {
-    setMapOpen(false);
-    engineRef.current?.openGarage();
-  }, []);
-
-  const handleReturnToTitle = useCallback(() => {
-    engineRef.current?.returnToTitle();
-  }, []);
-
-  const handleSelectMap = useCallback((id: MapId) => {
-    engineRef.current?.selectMap(id);
-  }, []);
-
-  const handleSetMode = useCallback((mode: PlayModeId) => {
-    engineRef.current?.setPlayMode(mode);
-  }, []);
-
-  const handleToggleUnlockAll = useCallback(() => {
-    engineRef.current?.toggleUnlockAllFreeRoam();
-  }, []);
-
-  const handleSelectCharacter = useCallback((id: CharacterId) => {
-    engineRef.current?.selectCharacter(id);
-  }, []);
-
-  const handleChangeLoadout = useCallback((next: BuggyLoadout) => {
-    engineRef.current?.setLoadout(next);
-  }, []);
-
-  const handleSetVehicleId = useCallback((id: VehicleId) => {
-    engineRef.current?.setVehicleId(id);
-  }, []);
-
-  const handleTriggerAbility = useCallback((id: SuperheroAbilityId) => {
-    engineRef.current?.triggerAbility(id);
-  }, []);
-
-  const handleResume = useCallback(() => {
-    engineRef.current?.resume();
-  }, []);
-
-  const handleRestart = useCallback(() => {
-    setMapOpen(false);
-    engineRef.current?.restart();
-  }, []);
-
-  const handlePause = useCallback(() => {
-    setMapOpen(false);
-    engineRef.current?.pause();
-  }, []);
-
-  const handleRecover = useCallback(() => {
-    engineRef.current?.recover();
-  }, []);
-
-  const handleToggleControlMode = useCallback(() => {
-    engineRef.current?.toggleControlMode();
-  }, []);
-
-  const handleUseWeapon = useCallback((idx: number) => {
-    engineRef.current?.useWeapon(idx);
-  }, []);
-
-  const handleCamera = useCallback(() => {
-    engineRef.current?.cycleCameraMode();
-  }, []);
-
-  const handleToggleMute = useCallback(() => {
-    engineRef.current?.toggleMute();
-  }, []);
-
-  const handleCycleRadio = useCallback(() => {
-    engineRef.current?.cycleRadioStation();
-  }, []);
-
-  const handleSetRadio = useCallback((station: RadioStationId) => {
-    engineRef.current?.setRadioStation(station);
-  }, []);
-
-  const handleFire = useCallback(() => {
-    engineRef.current?.fireWeapon();
-  }, []);
-
-  const handleReload = useCallback(() => {
-    engineRef.current?.reloadWeapon();
-  }, []);
-
-  const handleInteract = useCallback(() => {
-    engineRef.current?.interactNearest();
-  }, []);
-
-  const handleCollect = useCallback(() => {
-    engineRef.current?.collectNearest();
-  }, []);
-
-  const handleUpdateControlSettings = useCallback((next: ControlSettings) => {
-    engineRef.current?.setControlSettings(next);
-  }, []);
-
-  const handleToggleMap = useCallback(() => {
-    setMapOpen((prev) => !prev);
-  }, []);
-
-  const handleSetQuality = useCallback((q: GraphicsQuality) => {
-    engineRef.current?.setQuality(q);
-    setHud((prev) => ({ ...prev, quality: q }));
-  }, []);
+  const requestLandscape = () => {
+    try {
+      void document.documentElement.requestFullscreen?.()?.catch(() => undefined);
+      const orient = screen.orientation as ScreenOrientation & {
+        lock?: (mode: string) => Promise<void>;
+      };
+      void orient?.lock?.('landscape')?.catch(() => undefined);
+    } catch {
+      // ignore unsupported orientation locks
+    }
+  };
 
   return (
-    <ErrorBoundary>
-      <main className="relative h-full w-full overflow-hidden bg-[#0e0c0a]">
-        <GameViewport
-          initialQuality={initialQuality}
-          onEngineReady={handleEngineReady}
-          onHudUpdate={setHud}
-          onToggleMap={handleToggleMap}
-          onContextLost={() => setContextLost(true)}
-        />
+    <div className="relative h-[100dvh] w-screen overflow-hidden bg-stone-950">
+      {/* Live 3D WebGL Viewport */}
+      <div
+        ref={containerRef}
+        className="h-full w-full"
+        style={{ filter: photoFilterCss !== 'none' ? photoFilterCss : undefined }}
+      />
 
-        {contextLost && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0e0c0a]/95 p-6 text-center">
-            <div className="max-w-sm border border-red-500/40 bg-[#17120e] p-6">
-              <h2 className="font-display text-2xl font-bold text-amber-400">
-                Graphics Context Lost
-              </h2>
-              <p className="mt-2 text-sm text-[#d4c6b4]">
-                The GPU reset the 3D view. Reload to continue driving.
-              </p>
-              <button
-                type="button"
-                onClick={() => window.location.reload()}
-                className="mt-5 min-h-[44px] bg-amber-500 px-6 text-sm font-bold text-[#140e09] uppercase"
-              >
-                Reload
-              </button>
-            </div>
+      {/* Landscape-First Mobile Orientation Guard */}
+      {isPortraitMobile && (
+        <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-stone-950/95 p-6 text-center text-stone-100">
+          <div className="mb-4 rounded-2xl border border-amber-400/50 bg-stone-900 p-4 text-amber-300">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <rect x="6" y="3" width="12" height="18" rx="2" />
+              <path d="M12 17h.01" />
+            </svg>
           </div>
-        )}
+          <h2 className="text-base font-black uppercase tracking-wider text-amber-300">
+            Rotate Device to Landscape
+          </h2>
+          <p className="mt-1.5 max-w-xs text-xs text-stone-300">
+            Frontline Horizon is built for horizontal widescreen play on mobile devices.
+          </p>
+          <button
+            type="button"
+            onClick={requestLandscape}
+            className="mt-4 rounded-lg bg-amber-500 px-4 py-2 text-xs font-black uppercase text-stone-950 hover:bg-amber-400"
+          >
+            Enter Landscape Mode
+          </button>
+        </div>
+      )}
 
-        {hud.phase === 'maps' && (
-          <MapSelectScreen
+      {hud && eng && (
+        <>
+          {/* Title / Countdown / Pause / Victory / Defeat */}
+          <OverlayScreens
             hud={hud}
-            onSelectMap={handleSelectMap}
-            onSetMode={handleSetMode}
-            onToggleUnlockAll={handleToggleUnlockAll}
-            onStart={handleStart}
-            onBack={handleReturnToTitle}
+            onStart={() => eng.startGame()}
+            onOpenMaps={() => eng.openMaps()}
+            onOpenCharacters={() => eng.openCharacters()}
+            onOpenGarage={() => eng.openGarage()}
+            onOpenChallenges={() => setChallengesOpen(true)}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenControls={() => {
+              eng.startGame();
+              setLayoutEditOpen(true);
+            }}
+            onResume={() => eng.resume()}
+            onRestart={() => eng.restart()}
+            onTitle={() => eng.returnToTitle()}
           />
-        )}
 
-        {hud.phase === 'characters' && (
-          <CharacterScreen
-            hud={hud}
-            onSelectCharacter={handleSelectCharacter}
-            onBack={handleReturnToTitle}
-            onStart={handleStart}
-          />
-        )}
-
-        {hud.phase === 'garage' && (
-          <GarageScreen
-            loadout={hud.loadout}
-            vehicleId={hud.vehicleId}
-            onSelectVehicle={handleSetVehicleId}
-            onChangeLoadout={handleChangeLoadout}
-            onBack={handleReturnToTitle}
-            onDeploy={handleStart}
-          />
-        )}
-
-        {hud.phase === 'playing' && !mapOpen && (
-          <>
-            <GameHud
-              hud={hud}
-              isTouchDevice={isTouchDevice}
-              onCamera={handleCamera}
-              onPause={handlePause}
-              onRecover={handleRecover}
-              onToggleControlMode={handleToggleControlMode}
-              onUseWeapon={handleUseWeapon}
-              onTriggerAbility={handleTriggerAbility}
-              onToggleMute={handleToggleMute}
-              onCycleRadio={handleCycleRadio}
-              onExpandMap={handleToggleMap}
+          {/* 4-Map Selector */}
+          {hud.phase === 'maps' && (
+            <MapSelectScreen
+              selectedMap={hud.selectedMap}
+              playMode={hud.playMode}
+              onSelectMap={(id) => eng.selectMap(id)}
+              onSelectPlayMode={(m) => eng.setPlayMode(m)}
+              onBack={() => eng.returnToTitle()}
+              onContinue={() => eng.openCharacters()}
             />
-            {isTouchDevice && (
-              <TouchControls
-                input={inputManager}
+          )}
+
+          {/* Single Character + Male/Female Toggle + 6-Outfit Wardrobe */}
+          {hud.phase === 'characters' && (
+            <CharacterScreen
+              selectedGender={hud.selectedGender}
+              selectedOutfit={hud.selectedOutfit}
+              ownedOutfits={hud.progression.ownedOutfits}
+              cash={hud.cash}
+              gold={hud.gold}
+              onSelectGender={(g) => eng.setGender(g)}
+              onSelectOutfit={(o, useGold) => eng.selectOutfit(o, useGold)}
+              onBack={() => eng.openMaps()}
+              onConfirm={() => eng.openGarage()}
+            />
+          )}
+
+          {/* Garage Showroom */}
+          {hud.phase === 'garage' && (
+            <GarageScreen
+              selectedVehicle={hud.vehicleId}
+              ownedVehicles={hud.progression.ownedVehicles}
+              cash={hud.cash}
+              gold={hud.gold}
+              loadout={hud.loadout}
+              garageCameraPreset={hud.garageCameraPreset}
+              onSelectVehicle={(id) => eng.setVehicleId(id)}
+              onBuyVehicle={(id, useGold) => eng.buyVehicle(id, useGold)}
+              onUpdateLoadout={(partial) => eng.setLoadout({ ...hud.loadout, ...partial })}
+              onSelectCameraPreset={(preset) => eng.setGarageCameraPreset(preset)}
+              onBack={() => eng.openCharacters()}
+              onDeploy={() => eng.startGame()}
+            />
+          )}
+
+          {/* Active Gameplay HUD (hidden inside Photo Mode for clean shots) */}
+          {hud.phase === 'playing' && !photoActive && (
+            <>
+              <GameHud
                 hud={hud}
-                onCamera={handleCamera}
-                onToggleControlMode={handleToggleControlMode}
-                onFire={handleFire}
-                onReload={handleReload}
-                onInteract={handleInteract}
-                onCollect={handleCollect}
+                onPause={() => eng.pause()}
+                onCycleCamera={() => eng.cycleCameraMode()}
+                onCycleRadio={() => eng.cycleRadioStation()}
+                onSelectWeaponSlot={(slot) => eng.selectWeaponSlot(slot)}
+                onToggleVehicle={() => eng.toggleControlMode()}
+                onSwitchSeat={() => eng.switchSeat()}
+                onHorn={(active) => eng.setHorn(active)}
+                onHealAlly={() => eng.healNearestTeammate()}
+                onSquadOrder={(order) => eng.setAllSquadOrder(order)}
+                onOpenStore={() => setStoreOpen(true)}
+                onOpenGarage={() => eng.openGarage()}
+                onOpenWardrobe={() => setWardrobeOpen(true)}
+                onOpenMissions={() => setMissionsOpen(true)}
+                onCancelMission={() => eng.cancelMission()}
+                onOpenPhotoMode={() => eng.openPhotoMode()}
+                onTalkNpc={() => eng.talkToNearestNpc()}
+                onOpenChallenges={() => setChallengesOpen(true)}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onOpenControls={() => setLayoutEditOpen(true)}
+                onOpenAssets={() => setAssetsOpen(true)}
               />
-            )}
-          </>
-        )}
 
-        {hud.phase === 'playing' && mapOpen && (
-          <WorldMapModal
-            mapData={hud.mapData}
-            collected={hud.collected}
-            totalFuel={hud.totalFuel}
-            suppliesFound={hud.suppliesFound}
-            totalSupplies={hud.totalSupplies}
-            onClose={() => setMapOpen(false)}
+              {/* Screenshot-matched mobile controls + per-button HUD Customizer */}
+              <TouchControls
+                visible={isTouchDevice || layoutEditOpen}
+                editingLayout={layoutEditOpen}
+                onUpdateLayoutOffsets={(partial) =>
+                  eng.setControlSettings({ ...hud.controlSettings, ...partial })
+                }
+                onFinishLayoutEdit={() => setLayoutEditOpen(false)}
+                controlMode={hud.controlMode}
+                activeVehicleKind={hud.activeVehicleKind}
+                vehicleSeat={hud.vehicleSeat}
+                seatIndex={hud.seatIndex}
+                speedKmh={hud.speedKmh}
+                fuel={hud.fuel}
+                autoDrive={hud.autoDrive}
+                crouching={hud.crouching}
+                prone={hud.prone}
+                cameraMode={hud.cameraMode}
+                weaponLoadout={hud.weaponLoadout}
+                settings={hud.controlSettings}
+                nearVehicle={hud.nearVehicle}
+                nearStore={hud.nearStore}
+                nearGarage={hud.nearGarage}
+                nearTeammateHeal={hud.nearTeammateHeal}
+                nearInteractNpc={hud.nearInteractNpc}
+                onDriveInput={(p) => eng.setTouchDrive(p)}
+                onFootMove={(x, y, s) => eng.setTouchFootMove(x, y, s)}
+                onLookDelta={(dx, dy) => eng.addLookDelta(dx, dy)}
+                onFire={(active) => eng.setFireHeld(active)}
+                onAimToggle={() => eng.toggleAim()}
+                onReload={() => eng.reloadWeapon()}
+                onJump={() => eng.triggerJump()}
+                onCrouch={() => eng.toggleCrouch()}
+                onProne={() => eng.toggleProne()}
+                onInteract={() => eng.interactNearest()}
+                onCycleCamera={() => eng.cycleCameraMode()}
+                onToggleVehicle={() => eng.toggleControlMode()}
+                onSwitchSeat={(idx) => eng.switchSeat(idx)}
+                onToggleAutoDrive={() => eng.toggleAutoDrive()}
+                onHorn={(active) => eng.setHorn(active)}
+                onGrenade={() => eng.throwGrenade()}
+                onHealAlly={() => eng.healNearestTeammate()}
+                onTalkNpc={() => eng.talkToNearestNpc()}
+                onSelectWeaponSlot={(slot) => eng.selectWeaponSlot(slot)}
+                onOpenStore={() => setStoreOpen(true)}
+                onOpenGarage={() => eng.openGarage()}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onSquadOrder={() => eng.setAllSquadOrder('follow')}
+              />
+
+              {/* Subtle single-line keyboard hint on desktop only (hidden on touch) */}
+              {!isTouchDevice && !layoutEditOpen && (
+                <div className="pointer-events-none fixed bottom-2 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded bg-stone-950/75 px-3 py-1 text-[10px] font-semibold tracking-wide text-stone-200">
+                  {hud.controlMode === 'onfoot'
+                    ? 'WASD Move · Right-Drag Aim · Click Shoot · Shift Sprint · Space Jump · C Crouch · F Enter Vehicle · E Interact · Scroll Weapons'
+                    : 'WASD Drive · Space Brake · Shift Boost · F Exit · V Camera · H Horn · M Map'}
+                </div>
+              )}
+
+              {/* NPC Dialogue & Recruit-to-Squad Prompt */}
+              <NpcDialogueModal
+                dialogue={hud.npcDialogue}
+                onAction={(a) => eng.npcDialogueAction(a)}
+              />
+
+              {/* City Taxi Pay / Run / Hijack Prompt */}
+              <TaxiFareModal
+                prompt={hud.taxiPrompt}
+                cash={hud.cash}
+                onAction={(a) => eng.handleTaxiAction(a)}
+              />
+            </>
+          )}
+
+          {/* Cinematic Photo Mode Overlay */}
+          {hud.phase === 'playing' && photoActive && (
+            <PhotoModeOverlay
+              state={hud.photoMode}
+              onUpdate={(p) => eng.updatePhotoMode(p)}
+              onCapture={() => eng.capturePhotoSnapshot()}
+              onClose={() => eng.closePhotoMode()}
+            />
+          )}
+
+          {/* Modals accessible during gameplay or menus */}
+          <WeaponStoreModal
+            open={storeOpen}
+            cash={hud.cash}
+            gold={hud.gold}
+            loadout={hud.weaponLoadout}
+            onBuyWeapon={(wId, g) => eng.buyWeapon(wId, g)}
+            onBuyScope={(sId) => eng.buyScope(sId)}
+            onAttachScope={(sId) => eng.attachScope(sId)}
+            onBuySupply={(k) => eng.buySupply(k)}
+            onClose={() => setStoreOpen(false)}
           />
-        )}
 
-        <OverlayScreens
-          hud={hud}
-          onStart={handleStart}
-          onOpenMaps={handleOpenMaps}
-          onOpenCharacters={handleOpenCharacters}
-          onOpenGarage={handleOpenGarage}
-          onResume={handleResume}
-          onRestart={handleRestart}
-          onSetQuality={handleSetQuality}
-          onSetRadio={handleSetRadio}
-          onUpdateControlSettings={handleUpdateControlSettings}
-        />
-      </main>
-    </ErrorBoundary>
+          <WardrobeModal
+            open={wardrobeOpen}
+            selectedOutfit={hud.selectedOutfit}
+            ownedOutfits={hud.progression.ownedOutfits}
+            cash={hud.cash}
+            gold={hud.gold}
+            onSelectOutfit={(o, g) => eng.selectOutfit(o, g)}
+            onClose={() => setWardrobeOpen(false)}
+          />
+
+          <MissionsModal
+            open={missionsOpen}
+            activeId={hud.mission.activeId}
+            completedCount={hud.mission.completedCount}
+            missionStats={hud.progression.missionStats}
+            onStartMission={(id) => eng.startMission(id)}
+            onCancelMission={() => eng.cancelMission()}
+            onClose={() => setMissionsOpen(false)}
+          />
+
+          <ChallengesModal
+            open={challengesOpen}
+            progression={hud.progression}
+            onClaim={(id) => eng.claimChallenge(id)}
+            onClose={() => setChallengesOpen(false)}
+          />
+
+          <SettingsModal
+            open={settingsOpen}
+            quality={hud.quality}
+            weather={hud.weather}
+            settings={hud.controlSettings}
+            onQuality={(q) => eng.setQuality(q)}
+            onWeather={(w) => eng.setWeather(w)}
+            onUpdateSettings={(partial) =>
+              eng.setControlSettings({ ...hud.controlSettings, ...partial })
+            }
+            onStartLayoutEdit={() => {
+              setSettingsOpen(false);
+              setLayoutEditOpen(true);
+            }}
+            onClose={() => setSettingsOpen(false)}
+          />
+
+          {assetsOpen && (
+            <AssetAssistantModal
+              onClose={() => setAssetsOpen(false)}
+              onSpawnInWorld={(localPath, category, count, placement) =>
+                eng.spawnApprovedAsset(localPath, category, count, placement)
+              }
+            />
+          )}
+        </>
+      )}
+    </div>
   );
 }
+
+export default App;

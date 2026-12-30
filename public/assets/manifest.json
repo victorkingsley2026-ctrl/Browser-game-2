@@ -190,6 +190,67 @@
       "creator": "Poly Haven",
       "license": "CC0 1.0",
       "attribution": "No attribution required (CC0 1.0)."
+    },
+    {
+      "id": "char_xbot",
+      "name": "Rigged Humanoid (Xbot)",
+      "category": "characters",
+      "localPath": "/assets/characters/xbot.glb",
+      "sizeKB": 2861,
+      "format": "GLB",
+      "animations": ["idle", "walk", "run", "sneak_pose", "sad_pose", "agree", "headShake"],
+      "sourceUrl": "https://github.com/mrdoob/three.js/blob/dev/examples/models/gltf/Xbot.glb",
+      "creator": "Three.js / Mixamo sample",
+      "license": "MIT (Three.js examples repository)",
+      "attribution": "Included in Three.js examples (https://github.com/mrdoob/three.js)."
+    },
+    {
+      "id": "env_grass_bermuda_01",
+      "name": "Bermuda Grass Clump",
+      "category": "environment",
+      "localPath": "/assets/environment/grass_bermuda_01/grass_bermuda_01_1k.gltf",
+      "sizeKB": 1417,
+      "format": "glTF 2.0 (1K PBR)",
+      "sourceUrl": "https://polyhaven.com/a/grass_bermuda_01",
+      "creator": "Poly Haven",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
+    },
+    {
+      "id": "env_shrub_02",
+      "name": "Woodland Shrub 02",
+      "category": "environment",
+      "localPath": "/assets/environment/shrub_02/shrub_02_1k.gltf",
+      "sizeKB": 1920,
+      "format": "glTF 2.0 (1K PBR)",
+      "sourceUrl": "https://polyhaven.com/a/shrub_02",
+      "creator": "Poly Haven",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
+    },
+    {
+      "id": "env_shrub_04",
+      "name": "Groundcover Shrub 04",
+      "category": "environment",
+      "localPath": "/assets/environment/shrub_04/shrub_04_1k.gltf",
+      "sizeKB": 1863,
+      "format": "glTF 2.0 (1K PBR)",
+      "sourceUrl": "https://polyhaven.com/a/shrub_04",
+      "creator": "Poly Haven",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
+    },
+    {
+      "id": "env_rock_07",
+      "name": "Natural Field Rock 07",
+      "category": "environment",
+      "localPath": "/assets/environment/rock_07/rock_07_1k.gltf",
+      "sizeKB": 2133,
+      "format": "glTF 2.0 (1K PBR)",
+      "sourceUrl": "https://polyhaven.com/a/rock_07",
+      "creator": "Poly Haven",
+      "license": "CC0 1.0",
+      "attribution": "No attribution required (CC0 1.0)."
     }
   ],
   "manualImportRecommended": [
@@ -198,14 +259,14 @@
       "targetFolder": "/public/assets/characters/",
       "sourceUrl": "https://quaternius.com/packs/ultimatemodularcharacters.html",
       "license": "CC0 1.0",
-      "reason": "Download hosted on Google Drive (requires browser download)."
+      "reason": "Pack page only links to Patreon (no direct .zip/.glb download URL available to scripts)."
     },
     {
       "name": "Quaternius Ultimate Modular Women",
       "targetFolder": "/public/assets/characters/",
       "sourceUrl": "https://quaternius.com/packs/ultimatemodularwomen.html",
       "license": "CC0 1.0",
-      "reason": "Download hosted on Google Drive (requires browser download)."
+      "reason": "Pack page only links to Patreon (no direct .zip/.glb download URL available to scripts)."
     },
     {
       "name": "Quaternius Cars / Vehicle Packs",

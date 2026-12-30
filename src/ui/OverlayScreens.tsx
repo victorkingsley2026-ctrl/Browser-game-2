@@ -1,65 +1,17 @@
-import { Compass, User, Wrench } from 'lucide-react';
-import type {
-  ControlSettings,
-  GraphicsQuality,
-  HudSnapshot,
-  RadioStationId,
-} from '../game/types';
+import type { HudSnapshot } from '../game/types';
 
-interface OverlayScreensProps {
+export interface OverlayScreensProps {
   hud: HudSnapshot;
   onStart: () => void;
   onOpenMaps: () => void;
   onOpenCharacters: () => void;
   onOpenGarage: () => void;
+  onOpenChallenges: () => void;
+  onOpenSettings: () => void;
+  onOpenControls: () => void;
   onResume: () => void;
   onRestart: () => void;
-  onSetQuality: (q: GraphicsQuality) => void;
-  onSetRadio: (station: RadioStationId) => void;
-  onUpdateControlSettings: (next: ControlSettings) => void;
-}
-
-function formatRunTime(seconds: number): string {
-  const total = Math.max(0, Math.round(seconds));
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m}:${s.toString().padStart(2, '0')}`;
-}
-
-function QualitySelector({
-  value,
-  onChange,
-}: {
-  value: GraphicsQuality;
-  onChange: (q: GraphicsQuality) => void;
-}) {
-  const options: Array<{ id: GraphicsQuality; label: string }> = [
-    { id: 'low', label: 'Low' },
-    { id: 'medium', label: 'Medium' },
-    { id: 'high', label: 'High' },
-  ];
-
-  return (
-    <div
-      className="flex items-center justify-center gap-1 border border-[#f5efe6]/18 p-1"
-      style={{ backgroundColor: 'rgba(12, 10, 8, 0.76)' }}
-    >
-      {options.map((opt) => (
-        <button
-          key={opt.id}
-          type="button"
-          onClick={() => onChange(opt.id)}
-          className={`min-h-[34px] shrink-0 whitespace-nowrap px-3.5 text-xs font-semibold tracking-[0.08em] uppercase transition-colors ${
-            value === opt.id
-              ? 'bg-amber-500 text-[#120d08]'
-              : 'text-[#d4c6b4] hover:text-[#f5efe6]'
-          }`}
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
-  );
+  onTitle: () => void;
 }
 
 export function OverlayScreens({
@@ -68,92 +20,113 @@ export function OverlayScreens({
   onOpenMaps,
   onOpenCharacters,
   onOpenGarage,
+  onOpenChallenges,
+  onOpenSettings,
+  onOpenControls,
   onResume,
   onRestart,
-  onSetQuality,
-  onSetRadio,
-  onUpdateControlSettings,
+  onTitle,
 }: OverlayScreensProps) {
-  if (hud.phase === 'countdown') {
-    return (
-      <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center">
-        <div
-          className="border border-amber-400/50 px-10 py-6 text-center"
-          style={{ backgroundColor: 'rgba(12, 10, 8, 0.72)' }}
-        >
-          <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-400">
-            {hud.selectedMapName}
-          </div>
-          <div className="font-display mt-1 text-7xl font-bold leading-none text-[#f8f1e7] tabular-nums">
-            {hud.countdownValue > 0 ? hud.countdownValue : 'GO'}
-          </div>
-        </div>
+  // Subtle landscape / horizontal orientation nudge on narrow portrait screens
+  const rotateHint = (
+    <div className="pointer-events-none fixed inset-x-0 top-1 z-50 hidden justify-center max-sm:portrait:flex">
+      <div className="rounded-full bg-stone-950/85 px-3 py-1 text-[10px] font-bold text-amber-300 shadow">
+        Rotate device horizontally for best view
       </div>
-    );
-  }
+    </div>
+  );
 
   if (hud.phase === 'title') {
+    const level = Math.max(1, 1 + Math.floor(hud.progression.totalKills / 5));
     return (
-      <div className="fixed inset-0 z-30 flex flex-col justify-between bg-gradient-to-t from-[#0d0906]/82 via-transparent to-[#0d0906]/24 p-5 sm:p-10">
-        <div className="flex items-center justify-between text-xs text-[#f5efe6]/90">
-          <span className="font-medium tracking-[0.18em] uppercase">
-            {hud.selectedMapName}
-          </span>
-          <span className="hidden sm:inline text-[#e6d8c5]/90">
-            5 Worlds · 4 Characters · Real 3D Outpost &amp; Vehicles
-          </span>
-        </div>
-
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="font-display text-4xl font-bold leading-[0.95] tracking-tight text-[#f8f1e7] sm:text-6xl">
-              Desert Outrun
-              <span className="block text-amber-400">Last Fuel</span>
-            </h1>
-            <p className="mt-2.5 max-w-md text-sm leading-relaxed text-[#ded2c2]">
-              Explore Green Outpost, Dustland Desert, Iron Canyon, Dead City, and Coastal Run with rigged characters, vehicles, and live missions.
-            </p>
+      <>
+        {rotateHint}
+        <div className="fixed inset-0 z-30 flex flex-col justify-between bg-gradient-to-b from-black/45 via-transparent to-black/78 p-4 sm:p-6">
+          {/* Top Lobby Header: Title, Level & Currencies */}
+          <div className="flex items-start justify-between">
+            <div>
+              <h1 className="text-3xl font-black tracking-tight text-white drop-shadow sm:text-5xl">
+                FRONTLINE <span className="text-amber-400">HORIZON</span>
+              </h1>
+              <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.22em] text-stone-200/95">
+                LV.{level} · {hud.progression.totalKills} ELIMS · {hud.selectedMapName.toUpperCase()}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-xs font-black">
+              <span className="rounded-md bg-emerald-950/90 px-2.5 py-1 text-emerald-300 shadow">
+                ${hud.cash.toLocaleString()}
+              </span>
+              <span className="rounded-md bg-amber-950/90 px-2.5 py-1 text-amber-300 shadow">
+                {hud.gold}G
+              </span>
+            </div>
           </div>
 
-          <div className="flex flex-col items-stretch gap-2 sm:items-end">
-            <QualitySelector value={hud.quality} onChange={onSetQuality} />
-            <div className="flex flex-wrap items-stretch gap-1.5 sm:justify-end">
-              <button
-                type="button"
-                onClick={onOpenMaps}
-                className="flex min-h-[44px] items-center justify-center gap-1.5 border border-[#f5efe6]/28 px-4 text-xs font-semibold tracking-[0.1em] text-[#f5efe6] uppercase transition-colors hover:border-amber-400 hover:text-amber-300 whitespace-nowrap"
-                style={{ backgroundColor: 'rgba(14, 11, 8, 0.78)' }}
-              >
-                <Compass className="h-3.5 w-3.5" />
-                Maps
-              </button>
+          {/* Bottom Lobby Bar: CHARACTER | CONTROLS | SETTINGS | GARAGE | MAPS | BATTLE */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={onOpenCharacters}
-                className="flex min-h-[44px] items-center justify-center gap-1.5 border border-[#f5efe6]/28 px-4 text-xs font-semibold tracking-[0.1em] text-[#f5efe6] uppercase transition-colors hover:border-amber-400 hover:text-amber-300 whitespace-nowrap"
-                style={{ backgroundColor: 'rgba(14, 11, 8, 0.78)' }}
+                className="rounded-lg border border-white/30 bg-stone-950/85 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white hover:bg-stone-800"
               >
-                <User className="h-3.5 w-3.5" />
-                Driver
+                Character
+              </button>
+              <button
+                type="button"
+                onClick={onOpenControls}
+                className="rounded-lg border border-amber-400/55 bg-[#0c2738]/90 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-amber-200 hover:bg-[#163d55]"
+              >
+                Controls
+              </button>
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="rounded-lg border border-sky-400/45 bg-stone-950/85 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-sky-300 hover:bg-stone-800"
+              >
+                Settings
               </button>
               <button
                 type="button"
                 onClick={onOpenGarage}
-                className="flex min-h-[44px] items-center justify-center gap-1.5 border border-[#f5efe6]/28 px-4 text-xs font-semibold tracking-[0.1em] text-[#f5efe6] uppercase transition-colors hover:border-amber-400 hover:text-amber-300 whitespace-nowrap"
-                style={{ backgroundColor: 'rgba(14, 11, 8, 0.78)' }}
+                className="rounded-lg border border-white/25 bg-stone-950/85 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-stone-800"
               >
-                <Wrench className="h-3.5 w-3.5" />
                 Garage
               </button>
               <button
                 type="button"
-                onClick={onStart}
-                className="font-display min-h-[44px] flex-1 bg-amber-500 px-8 text-sm font-bold tracking-[0.14em] text-[#140e09] uppercase transition-colors hover:bg-amber-400 whitespace-nowrap sm:flex-none"
+                onClick={onOpenMaps}
+                className="rounded-lg border border-white/25 bg-stone-950/85 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-stone-800"
               >
-                Start Drive
+                Maps
+              </button>
+              <button
+                type="button"
+                onClick={onOpenChallenges}
+                className="rounded-lg border border-amber-400/35 bg-stone-950/85 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-amber-300 hover:bg-stone-800"
+              >
+                Tasks
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={onStart}
+              className="rounded-lg bg-amber-500 px-8 py-2.5 text-sm font-black uppercase tracking-widest text-stone-950 shadow-xl hover:bg-amber-400"
+            >
+              Battle
+            </button>
           </div>
+        </div>
+      </>
+    );
+  }
+
+  if (hud.phase === 'countdown') {
+    return (
+      <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center">
+        <div className="text-7xl font-black text-amber-400 drop-shadow-[0_4px_12px_rgba(0,0,0,0.85)]">
+          {hud.countdownValue > 0 ? hud.countdownValue : 'GO!'}
         </div>
       </div>
     );
@@ -161,184 +134,58 @@ export function OverlayScreens({
 
   if (hud.phase === 'paused') {
     return (
-      <div
-        className="fixed inset-0 z-30 flex items-center justify-center p-6"
-        style={{ backgroundColor: 'rgba(10, 8, 6, 0.74)' }}
-      >
-        <div className="w-full max-w-sm border border-[#f5efe6]/20 bg-[#14100d] p-6 text-center">
-          <h2 className="font-display text-3xl font-bold tracking-wide text-[#f5efe6] uppercase">
+      <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+        <div className="w-full max-w-sm rounded-xl border border-stone-600/70 bg-stone-950/95 p-5 text-center text-stone-100 shadow-2xl">
+          <h2 className="text-lg font-black uppercase tracking-wider text-amber-300">
             Paused
           </h2>
-          <p className="mt-2 text-xs text-[#c8b9a6] tabular-nums">
-            Fuel {hud.collected}/{hud.totalFuel} · Supplies {hud.suppliesFound}/{hud.totalSupplies} · {formatRunTime(hud.stormTimeLeft)}
-          </p>
-
-          <div className="mt-4">
-            <div className="mb-1.5 text-[11px] font-medium tracking-[0.14em] text-[#a99b88] uppercase">
-              Graphics Quality
-            </div>
-            <QualitySelector value={hud.quality} onChange={onSetQuality} />
-          </div>
-
-          <div className="mt-3.5">
-            <div className="mb-1.5 text-[11px] font-medium tracking-[0.14em] text-[#a99b88] uppercase">
-              Desert Radio
-            </div>
-            <div
-              className="flex items-center justify-center gap-1 border border-[#f5efe6]/18 p-1"
-              style={{ backgroundColor: 'rgba(12, 10, 8, 0.76)' }}
-            >
-              {(
-                [
-                  { id: 'off', label: 'Off' },
-                  { id: 'synthwave', label: 'Synth' },
-                  { id: 'acoustic', label: 'Acoustic' },
-                ] as const
-              ).map((st) => (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => onSetRadio(st.id)}
-                  className={`min-h-[32px] flex-1 text-xs font-semibold uppercase tracking-[0.06em] transition-colors ${
-                    hud.radioStation === st.id
-                      ? 'bg-amber-500 text-[#120d08]'
-                      : 'text-[#d4c6b4] hover:text-[#f5efe6]'
-                  }`}
-                >
-                  {st.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-3.5 space-y-2 border-t border-[#f5efe6]/12 pt-3 text-left">
-            <label className="block">
-              <div className="flex justify-between text-[10px] uppercase tracking-[0.1em] text-[#c8b9a6]">
-                <span>Look Sensitivity</span>
-                <span className="tabular-nums text-amber-400">
-                  {hud.controlSettings.touchSensitivity.toFixed(1)}x
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0.6}
-                max={1.6}
-                step={0.1}
-                value={hud.controlSettings.touchSensitivity}
-                onChange={(e) =>
-                  onUpdateControlSettings({
-                    ...hud.controlSettings,
-                    touchSensitivity: Number(e.target.value),
-                  })
-                }
-                className="mt-1 w-full accent-amber-500"
-              />
-            </label>
-            <label className="block">
-              <div className="flex justify-between text-[10px] uppercase tracking-[0.1em] text-[#c8b9a6]">
-                <span>Joystick Size</span>
-                <span className="tabular-nums text-amber-400">
-                  {Math.round((hud.controlSettings.joystickScale ?? 1) * 100)}%
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0.8}
-                max={1.4}
-                step={0.05}
-                value={hud.controlSettings.joystickScale ?? 1}
-                onChange={(e) =>
-                  onUpdateControlSettings({
-                    ...hud.controlSettings,
-                    joystickScale: Number(e.target.value),
-                  })
-                }
-                className="mt-1 w-full accent-amber-500"
-              />
-            </label>
-            <label className="block">
-              <div className="flex justify-between text-[10px] uppercase tracking-[0.1em] text-[#c8b9a6]">
-                <span>Touch Button Size</span>
-                <span className="tabular-nums text-amber-400">
-                  {Math.round(hud.controlSettings.buttonScale * 100)}%
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0.85}
-                max={1.25}
-                step={0.05}
-                value={hud.controlSettings.buttonScale}
-                onChange={(e) =>
-                  onUpdateControlSettings({
-                    ...hud.controlSettings,
-                    buttonScale: Number(e.target.value),
-                  })
-                }
-                className="mt-1 w-full accent-amber-500"
-              />
-            </label>
-            <label className="block">
-              <div className="flex justify-between text-[10px] uppercase tracking-[0.1em] text-[#c8b9a6]">
-                <span>Button Opacity</span>
-                <span className="tabular-nums text-amber-400">
-                  {Math.round((hud.controlSettings.buttonOpacity ?? 0.85) * 100)}%
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0.45}
-                max={1.0}
-                step={0.05}
-                value={hud.controlSettings.buttonOpacity ?? 0.85}
-                onChange={(e) =>
-                  onUpdateControlSettings({
-                    ...hud.controlSettings,
-                    buttonOpacity: Number(e.target.value),
-                  })
-                }
-                className="mt-1 w-full accent-amber-500"
-              />
-            </label>
-          </div>
-
-          <div className="mt-4 flex flex-col gap-2">
+          <p className="mt-0.5 text-[11px] text-stone-400">{hud.selectedMapName}</p>
+          <div className="mt-4 grid gap-2">
             <button
               type="button"
               onClick={onResume}
-              className="font-display min-h-[42px] w-full bg-amber-500 text-sm font-bold tracking-[0.12em] text-[#140e09] uppercase transition-colors hover:bg-amber-400"
+              className="rounded-lg bg-amber-500 py-2 text-xs font-black uppercase tracking-wider text-stone-950 hover:bg-amber-400"
             >
               Resume
             </button>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={onOpenMaps}
-                className="min-h-[40px] border border-[#f5efe6]/20 text-xs font-medium text-[#f5efe6] hover:border-amber-400/60"
+                onClick={onOpenChallenges}
+                className="rounded-lg border border-stone-600 bg-stone-800 py-2 text-xs font-bold text-amber-300 hover:bg-stone-700"
               >
-                Maps
+                Challenges
               </button>
               <button
                 type="button"
-                onClick={onOpenCharacters}
-                className="min-h-[40px] border border-[#f5efe6]/20 text-xs font-medium text-[#f5efe6] hover:border-amber-400/60"
+                onClick={onOpenSettings}
+                className="rounded-lg border border-stone-600 bg-stone-800 py-2 text-xs font-bold text-sky-300 hover:bg-stone-700"
               >
-                Driver
+                Settings
               </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={onOpenGarage}
-                className="min-h-[40px] border border-[#f5efe6]/20 text-xs font-medium text-[#f5efe6] hover:border-amber-400/60"
+                className="rounded-lg border border-stone-600 bg-stone-800 py-2 text-xs font-bold text-white hover:bg-stone-700"
               >
                 Garage
+              </button>
+              <button
+                type="button"
+                onClick={onRestart}
+                className="rounded-lg border border-stone-600 bg-stone-800 py-2 text-xs font-bold text-white hover:bg-stone-700"
+              >
+                Restart
               </button>
             </div>
             <button
               type="button"
-              onClick={onRestart}
-              className="min-h-[40px] w-full border border-[#f5efe6]/20 text-xs font-medium text-[#f5efe6] transition-colors hover:border-amber-400/60"
+              onClick={onTitle}
+              className="rounded-lg border border-stone-700 bg-stone-900 py-2 text-xs font-bold text-stone-300 hover:bg-stone-800"
             >
-              Restart
+              Main Menu
             </button>
           </div>
         </div>
@@ -346,58 +193,61 @@ export function OverlayScreens({
     );
   }
 
-  if (hud.phase === 'victory') {
+  if (hud.phase === 'victory' || hud.phase === 'defeat') {
+    const victory = hud.phase === 'victory';
+    const r = hud.lastReward;
     return (
-      <div
-        className="fixed inset-0 z-30 flex items-center justify-center p-6"
-        style={{ backgroundColor: 'rgba(10, 8, 6, 0.74)' }}
-      >
-        <div className="w-full max-w-md border border-amber-400/40 bg-[#14100d] p-7 text-center">
-          <div className="text-xs font-semibold tracking-[0.18em] text-amber-400 uppercase">
-            Mission Complete
-          </div>
-          <h2 className="font-display mt-2 text-4xl font-bold tracking-tight text-[#f8f1e7] uppercase">
-            Fuel Secured
+      <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/72 p-4 backdrop-blur-sm">
+        <div className="w-full max-w-md rounded-xl border border-stone-600/80 bg-stone-950/95 p-5 text-center text-stone-100 shadow-2xl">
+          <h2
+            className={`text-2xl font-black uppercase tracking-wider ${
+              victory ? 'text-emerald-400' : 'text-rose-400'
+            }`}
+          >
+            {victory ? 'Mission Complete' : 'Run Ended'}
           </h2>
-          <p className="mt-2 text-sm text-[#d4c6b4]">
-            All five fuel containers recovered ahead of the sandstorm.
-          </p>
+          {!victory && hud.defeatReason && (
+            <p className="mt-1 text-xs uppercase text-stone-400">Reason: {hud.defeatReason}</p>
+          )}
 
-          <div className="mt-6 grid grid-cols-3 gap-3 border-y border-[#f5efe6]/15 py-4 tabular-nums">
-            <div>
-              <div className="text-[11px] text-[#a99b88] uppercase">Time</div>
-              <div className="font-display text-xl font-bold text-[#f5efe6]">
-                {formatRunTime(hud.elapsedTime)}
+          {/* Post-Match Reward Summary */}
+          {r && (
+            <div className="mt-4 rounded-lg border border-stone-700 bg-stone-900/90 p-3 text-left">
+              <div className="mb-2 text-[10px] font-black uppercase tracking-wider text-amber-300">
+                Match Rewards
+              </div>
+              <div className="mb-2 flex items-center gap-3 text-sm font-black">
+                <span className="rounded bg-emerald-950 px-2.5 py-1 text-emerald-300">
+                  +${r.cashEarned.toLocaleString()}
+                </span>
+                <span className="rounded bg-amber-950 px-2.5 py-1 text-amber-300">
+                  +{r.goldEarned}G
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 text-[11px] text-stone-300">
+                <span>Eliminations: {r.kills}</span>
+                <span>Distance: {r.distanceKm.toFixed(2)} km</span>
+                <span>Gear Pickups: {r.pickups}</span>
+                <span>Taxi Events: {r.taxiEvents}</span>
+                <span>Allies Healed: {r.teammatesHealed}</span>
               </div>
             </div>
-            <div>
-              <div className="text-[11px] text-[#a99b88] uppercase">Hull</div>
-              <div className="font-display text-xl font-bold text-[#f5efe6]">
-                {hud.health}%
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] text-[#a99b88] uppercase">Distance</div>
-              <div className="font-display text-xl font-bold text-[#f5efe6]">
-                {(hud.distanceDriven / 1000).toFixed(1)} km
-              </div>
-            </div>
-          </div>
+          )}
 
-          <div className="mt-6 flex gap-2.5">
-            <button
-              type="button"
-              onClick={onOpenGarage}
-              className="min-h-[46px] flex-1 border border-[#f5efe6]/25 text-xs font-semibold tracking-[0.1em] text-[#f5efe6] uppercase hover:border-amber-400"
-            >
-              Garage
-            </button>
+          <div className="mt-4 flex gap-2">
             <button
               type="button"
               onClick={onRestart}
-              className="font-display min-h-[46px] flex-[1.5] bg-amber-500 text-sm font-bold tracking-[0.14em] text-[#140e09] uppercase transition-colors hover:bg-amber-400"
+              className="flex-1 rounded-lg bg-amber-500 py-2 text-xs font-black uppercase text-stone-950 hover:bg-amber-400"
             >
-              Drive Again
+              Play Again
+            </button>
+            <button
+              type="button"
+              onClick={onTitle}
+              className="flex-1 rounded-lg border border-stone-600 bg-stone-800 py-2 text-xs font-bold uppercase text-white hover:bg-stone-700"
+            >
+              Menu
             </button>
           </div>
         </div>
@@ -405,75 +255,5 @@ export function OverlayScreens({
     );
   }
 
-  if (hud.phase === 'defeat') {
-    const headline =
-      hud.defeatReason === 'fuel'
-        ? 'Out of Fuel'
-        : hud.defeatReason === 'wrecked'
-        ? 'Vehicle Wrecked'
-        : 'Overtaken by Storm';
-    const subline =
-      hud.defeatReason === 'fuel'
-        ? 'The engine stalled in the dunes with no reserves left.'
-        : hud.defeatReason === 'wrecked'
-        ? 'Hull integrity failed after heavy desert impacts.'
-        : 'The sandstorm reached your sector before all five containers were recovered.';
-
-    return (
-      <div
-        className="fixed inset-0 z-30 flex items-center justify-center p-6"
-        style={{ backgroundColor: 'rgba(18, 8, 6, 0.78)' }}
-      >
-        <div className="w-full max-w-md border border-red-500/45 bg-[#160f0d] p-7 text-center">
-          <div className="text-xs font-semibold tracking-[0.18em] text-red-400 uppercase">
-            Run Ended
-          </div>
-          <h2 className="font-display mt-2 text-3xl font-bold tracking-tight text-[#f8f1e7] uppercase sm:text-4xl">
-            {headline}
-          </h2>
-          <p className="mt-2 text-sm text-[#d4c6b4]">{subline}</p>
-
-          <div className="mt-6 grid grid-cols-3 gap-3 border-y border-[#f5efe6]/15 py-4 tabular-nums">
-            <div>
-              <div className="text-[11px] text-[#a99b88] uppercase">Containers</div>
-              <div className="font-display text-xl font-bold text-amber-400">
-                {hud.collected}/{hud.totalFuel}
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] text-[#a99b88] uppercase">Time</div>
-              <div className="font-display text-xl font-bold text-[#f5efe6]">
-                {formatRunTime(hud.elapsedTime)}
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] text-[#a99b88] uppercase">Distance</div>
-              <div className="font-display text-xl font-bold text-[#f5efe6]">
-                {(hud.distanceDriven / 1000).toFixed(1)} km
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-6 flex gap-2.5">
-            <button
-              type="button"
-              onClick={onOpenGarage}
-              className="min-h-[46px] flex-1 border border-[#f5efe6]/25 text-xs font-semibold tracking-[0.1em] text-[#f5efe6] uppercase hover:border-amber-400"
-            >
-              Garage
-            </button>
-            <button
-              type="button"
-              onClick={onRestart}
-              className="font-display min-h-[46px] flex-[1.5] bg-amber-500 text-sm font-bold tracking-[0.14em] text-[#140e09] uppercase transition-colors hover:bg-amber-400"
-            >
-              Restart
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return null;
+  return rotateHint;
 }

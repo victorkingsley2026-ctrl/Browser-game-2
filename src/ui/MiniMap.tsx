@@ -1,473 +1,794 @@
-import { Maximize2, X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CROSSROAD_X_MAX,
-  CROSSROAD_X_MIN,
-  HIGHWAY_Z_MAX,
-  HIGHWAY_Z_MIN,
-  PLAYABLE_RADIUS,
-} from '../game/constants';
-import { crossRoadZ, highwayCenterX } from '../game/terrainMath';
-import type { MiniMapSnapshot } from '../game/types';
+  AIRPORT_CENTER,
+  SEAPORT_CENTER,
+  WATER_LEVEL,
+  analyticGroundHeightAt,
+  crossRoadZ,
+  highwayCenterX,
+  roadBlendFactor,
+} from '../game/terrainMath';
+import type { LandmarkKind, MapId, MiniMapSnapshot } from '../game/types';
 
-function drawWorldFeatures(
-  ctx: CanvasRenderingContext2D,
-  mapData: MiniMapSnapshot,
-  toScreen: (wx: number, wz: number) => { x: number; y: number },
-  scale: number,
-  showLabels: boolean
-) {
-  // Ocean coastline tint on Coastal Run
-  if (mapData.hasOcean) {
-    const seaEdge = toScreen(-18, 0);
-    ctx.fillStyle = 'rgba(29, 120, 158, 0.36)';
-    ctx.fillRect(-2000, -2000, seaEdge.x + 2000, 4000);
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.5)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(seaEdge.x, -2000);
-    ctx.lineTo(seaEdge.x, 2000);
-    ctx.stroke();
-  }
-
-  // Subtle playable boundary ring
-  const center = toScreen(0, 0);
-  ctx.strokeStyle = 'rgba(218, 178, 128, 0.24)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(center.x, center.y, (mapData.playableRadius || PLAYABLE_RADIUS) * scale, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Approaching sandstorm zone sweep (south of stormZ)
-  if (mapData.hasStorm) {
-    const stormTop = toScreen(0, mapData.stormZ);
-    ctx.save();
-    ctx.fillStyle = 'rgba(214, 78, 34, 0.26)';
-    ctx.fillRect(-2000, stormTop.y, 4000, 4000);
-    ctx.strokeStyle = 'rgba(248, 113, 113, 0.9)';
-    ctx.lineWidth = showLabels ? 2.5 : 1.8;
-    ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.moveTo(-2000, stormTop.y);
-    ctx.lineTo(2000, stormTop.y);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Main North-South Highway for active map
-  ctx.strokeStyle = 'rgba(232, 222, 206, 0.65)';
-  ctx.lineWidth = Math.max(2.2, (mapData.mapId === 'dead_city' ? 13 : 10) * scale);
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  for (let z = HIGHWAY_Z_MIN; z <= HIGHWAY_Z_MAX; z += 16) {
-    const p = toScreen(highwayCenterX(z, mapData.mapId), z);
-    if (z === HIGHWAY_Z_MIN) ctx.moveTo(p.x, p.y);
-    else ctx.lineTo(p.x, p.y);
-  }
-  ctx.stroke();
-
-  // Secondary streets / cross highway
-  ctx.strokeStyle = 'rgba(218, 206, 188, 0.52)';
-  ctx.lineWidth = Math.max(1.8, 8.2 * scale);
-  if (mapData.mapId === 'dead_city') {
-    for (const rz of [-125, -20, 95]) {
-      const a = toScreen(-245, rz);
-      const b = toScreen(245, rz);
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-    }
-    for (const rx of [-95, 95]) {
-      const a = toScreen(rx, -205);
-      const b = toScreen(rx, 205);
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-    }
-  } else {
-    ctx.beginPath();
-    const minX = mapData.mapId === 'coastal_run' ? -4 : CROSSROAD_X_MIN;
-    for (let x = minX; x <= CROSSROAD_X_MAX; x += 16) {
-      const p = toScreen(x, crossRoadZ(x, mapData.mapId));
-      if (x === minX) ctx.moveTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
-    }
-    ctx.stroke();
-  }
-
-  // Dashed rally route connecting checkpoints
-  if (mapData.checkpoints.length > 1) {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(34, 211, 238, 0.38)';
-    ctx.lineWidth = showLabels ? 1.8 : 1.2;
-    ctx.setLineDash([4, 5]);
-    ctx.beginPath();
-    mapData.checkpoints.forEach((cp, i) => {
-      const p = toScreen(cp.x, cp.z);
-      if (i === 0) ctx.moveTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
-    });
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Buildings, petrol stations, settlements, bridges, tunnels & landmarks
-  for (const lm of mapData.landmarks) {
-    const p = toScreen(lm.x, lm.z);
-    if (lm.kind === 'station') {
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.8)';
-      const s = showLabels ? 8 : 5;
-      ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
-      ctx.strokeStyle = '#f8f1e7';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(p.x - s / 2, p.y - s / 2, s, s);
-    } else if (lm.kind === 'bridge' || lm.kind === 'tunnel') {
-      ctx.fillStyle = lm.kind === 'bridge' ? 'rgba(217, 119, 6, 0.78)' : 'rgba(56, 189, 248, 0.76)';
-      ctx.fillRect(p.x - (showLabels ? 9 : 6), p.y - 3, showLabels ? 18 : 12, 6);
-    } else if (lm.kind === 'settlement' || lm.kind === 'city' || lm.kind === 'farm') {
-      ctx.fillStyle =
-        lm.kind === 'city'
-          ? 'rgba(148, 163, 184, 0.65)'
-          : lm.kind === 'farm'
-          ? 'rgba(34, 197, 94, 0.72)'
-          : 'rgba(180, 152, 122, 0.72)';
-      const w = Math.max(showLabels ? 12 : 7, (lm.w ?? 20) * scale);
-      const d = Math.max(showLabels ? 9 : 5, (lm.d ?? 16) * scale);
-      ctx.fillRect(p.x - w / 2, p.y - d / 2, w, d);
-    } else if (lm.kind === 'overpass') {
-      ctx.fillStyle = 'rgba(156, 163, 175, 0.75)';
-      ctx.fillRect(p.x - (showLabels ? 8 : 5), p.y - 2, showLabels ? 16 : 10, 4);
-    }
-    if (showLabels) {
-      ctx.font = '500 11px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillStyle = 'rgba(245, 239, 230, 0.86)';
-      ctx.textAlign = 'center';
-      ctx.fillText(lm.label, p.x, p.y - 10);
-    }
-  }
-
-  // Racing checkpoints
-  for (const cp of mapData.checkpoints) {
-    const p = toScreen(cp.x, cp.z);
-    ctx.fillStyle = cp.reached ? '#f59e0b' : '#22d3ee';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, showLabels ? 4.5 : 2.8, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Hidden Supply Caches (green squares)
-  for (const sc of mapData.supplyCaches) {
-    if (sc.collected) continue;
-    const p = toScreen(sc.x, sc.z);
-    const sz = showLabels ? 7 : 4.5;
-    ctx.fillStyle = '#34d399';
-    ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
-  }
-
-  // Fuel Container Mission Objectives (amber diamonds)
-  for (const fn of mapData.fuelNodes) {
-    if (fn.collected) continue;
-    const p = toScreen(fn.x, fn.z);
-    const r = showLabels ? 6.5 : 4.5;
-    ctx.fillStyle = '#f59e0b';
-    ctx.strokeStyle = '#140e09';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y - r);
-    ctx.lineTo(p.x + r, p.y);
-    ctx.lineTo(p.x, p.y + r);
-    ctx.lineTo(p.x - r, p.y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  // Active NPC markers colored & shaped by category
-  for (const opp of mapData.opponents) {
-    const p = toScreen(opp.x, opp.z);
-    const cat = opp.category ?? 'raider';
-    if (cat === 'raider') {
-      const r = showLabels ? 6 : 4.2;
-      ctx.fillStyle = '#ef4444';
-      ctx.strokeStyle = '#140e09';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y - r);
-      ctx.lineTo(p.x + r * 0.88, p.y + r * 0.72);
-      ctx.lineTo(p.x - r * 0.88, p.y + r * 0.72);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (cat === 'mission') {
-      const r = showLabels ? 6 : 4.2;
-      ctx.fillStyle = '#f59e0b';
-      ctx.strokeStyle = '#140e09';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y - r);
-      ctx.lineTo(p.x + r, p.y);
-      ctx.lineTo(p.x, p.y + r);
-      ctx.lineTo(p.x - r, p.y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      ctx.fillStyle =
-        cat === 'survivor' ? '#34d399' : cat === 'racer' ? '#22d3ee' : '#cbd5e1';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, showLabels ? 4.5 : 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (showLabels && opp.name) {
-      ctx.font = '500 10px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.fillStyle = 'rgba(245, 239, 230, 0.8)';
-      ctx.textAlign = 'center';
-      ctx.fillText(opp.name, p.x, p.y + 13);
-    }
-  }
-
-  // Player directional arrow
-  const pp = toScreen(mapData.playerX, mapData.playerZ);
-  ctx.save();
-  ctx.translate(pp.x, pp.y);
-  // In screen XZ (+X right, +Z down): heading (+sin(yaw), +cos(yaw))
-  const angle = Math.atan2(Math.sin(mapData.playerYaw), -Math.cos(mapData.playerYaw));
-  ctx.rotate(angle);
-  const s = showLabels ? 9 : 7;
-  ctx.fillStyle = '#fff8ee';
-  ctx.strokeStyle = '#0e0a07';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(0, -s);
-  ctx.lineTo(s * 0.68, s * 0.72);
-  ctx.lineTo(0, s * 0.35);
-  ctx.lineTo(-s * 0.68, s * 0.72);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
+export interface MiniMapProps {
+  data: MiniMapSnapshot;
 }
 
-export function CircularMiniMap({
-  mapData,
-  onExpand,
-}: {
-  mapData: MiniMapSnapshot;
-  onExpand: () => void;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 4.5;
 
+// Cache generated offscreen landscape relief canvases per mapId so map rendering stays instant.
+const terrainCanvasCache = new Map<string, string>();
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function sampleBiomeRgb(
+  mapId: MapId,
+  h: number,
+  roadFactor: number,
+  slope: number
+): [number, number, number] {
+  // Deep ocean to shallow turquoise bay
+  if (h < WATER_LEVEL) {
+    const depth = clamp((WATER_LEVEL - h) / 4.8, 0, 1);
+    return [
+      lerp(32, 12, depth),
+      lerp(122, 54, depth),
+      lerp(156, 94, depth),
+    ];
+  }
+
+  // Coastal wet sand / beach strip
+  if (h < WATER_LEVEL + 1.05) {
+    const t = clamp((h - WATER_LEVEL) / 1.05, 0, 1);
+    return [
+      lerp(178, 194, t),
+      lerp(158, 174, t),
+      lerp(124, 134, t),
+    ];
+  }
+
+  let r = 80;
+  let g = 88;
+  let b = 82;
+
+  if (mapId === 'city') {
+    const elev = clamp((h - 0.35) / 26, 0, 1);
+    const cliff = clamp((slope - 0.3) * 2.2, 0, 1);
+    // Urban concrete/parks transitioning into coastal hills
+    r = lerp(84, 118, elev);
+    g = lerp(90, 122, elev);
+    b = lerp(92, 116, elev);
+    if (h > 4.5) {
+      r = lerp(r, 94, 0.55);
+      g = lerp(g, 114, 0.55);
+      b = lerp(b, 86, 0.55);
+    }
+    r = lerp(r, 108, cliff * 0.7);
+    g = lerp(g, 104, cliff * 0.7);
+    b = lerp(b, 98, cliff * 0.7);
+  } else if (mapId === 'village') {
+    const elev = clamp((h - 0.6) / 28, 0, 1);
+    const cliff = clamp((slope - 0.28) * 2.1, 0, 1);
+    r = lerp(68, 106, elev);
+    g = lerp(112, 132, elev);
+    b = lerp(64, 78, elev);
+    if (h > 18) {
+      r = lerp(r, 126, clamp((h - 18) / 22, 0, 1));
+      g = lerp(g, 122, clamp((h - 18) / 22, 0, 1));
+      b = lerp(b, 114, clamp((h - 18) / 22, 0, 1));
+    }
+    r = lerp(r, 124, cliff * 0.65);
+    g = lerp(g, 116, cliff * 0.65);
+    b = lerp(b, 104, cliff * 0.65);
+  } else if (mapId === 'desert') {
+    const elev = clamp((h - 0.7) / 30, 0, 1);
+    const cliff = clamp((slope - 0.26) * 2.0, 0, 1);
+    r = lerp(196, 178, elev);
+    g = lerp(162, 130, elev);
+    b = lerp(112, 86, elev);
+    r = lerp(r, 142, cliff * 0.7);
+    g = lerp(g, 96, cliff * 0.7);
+    b = lerp(b, 68, cliff * 0.7);
+  } else {
+    // snow
+    const elev = clamp((h - 0.6) / 38, 0, 1);
+    const cliff = clamp((slope - 0.34) * 2.4, 0, 1);
+    r = lerp(186, 232, elev);
+    g = lerp(198, 240, elev);
+    b = lerp(212, 248, elev);
+    // Exposed alpine slate on steep cliffs
+    r = lerp(r, 94, cliff * 0.85);
+    g = lerp(g, 104, cliff * 0.85);
+    b = lerp(b, 116, cliff * 0.85);
+  }
+
+  // Blend paved asphalt softly into terrain texture
+  if (roadFactor > 0.05) {
+    const rt = clamp(roadFactor, 0, 1);
+    r = lerp(r, 64, rt * 0.78);
+    g = lerp(g, 68, rt * 0.78);
+    b = lerp(b, 74, rt * 0.78);
+  }
+
+  return [r, g, b];
+}
+
+function getTerrainReliefDataUrl(mapId: MapId, worldHalfSpan: number): string {
+  const key = `${mapId}:${Math.round(worldHalfSpan)}`;
+  const cached = terrainCanvasCache.get(key);
+  if (cached) return cached;
+
+  const res = 240;
+  const canvas = document.createElement('canvas');
+  canvas.width = res;
+  canvas.height = res;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  const img = ctx.createImageData(res, res);
+  const data = img.data;
+  const cellWorld = (worldHalfSpan * 2) / res;
+
+  // NW directional sun vector (normalized)
+  const lx = -0.62;
+  const ly = 0.64;
+  const lz = -0.45;
+
+  // Precompute heights for clean normal & contour evaluation
+  const grid = new Float32Array(res * res);
+  for (let py = 0; py < res; py++) {
+    const wz = -worldHalfSpan + ((py + 0.5) / res) * worldHalfSpan * 2;
+    for (let px = 0; px < res; px++) {
+      const wx = -worldHalfSpan + ((px + 0.5) / res) * worldHalfSpan * 2;
+      grid[py * res + px] = analyticGroundHeightAt(wx, wz, mapId);
+    }
+  }
+
+  for (let py = 0; py < res; py++) {
+    const wz = -worldHalfSpan + ((py + 0.5) / res) * worldHalfSpan * 2;
+    const py0 = Math.max(0, py - 1);
+    const py1 = Math.min(res - 1, py + 1);
+    for (let px = 0; px < res; px++) {
+      const wx = -worldHalfSpan + ((px + 0.5) / res) * worldHalfSpan * 2;
+      const px0 = Math.max(0, px - 1);
+      const px1 = Math.min(res - 1, px + 1);
+
+      const h = grid[py * res + px];
+      const hL = grid[py * res + px0];
+      const hR = grid[py * res + px1];
+      const hD = grid[py0 * res + px];
+      const hU = grid[py1 * res + px];
+
+      const dhdx = (hR - hL) / (2 * cellWorld);
+      const dhdz = (hU - hD) / (2 * cellWorld);
+      const nx = -dhdx * 1.45;
+      const ny = 1;
+      const nz = -dhdz * 1.45;
+      const invLen = 1 / Math.hypot(nx, ny, nz);
+      const nnx = nx * invLen;
+      const nny = ny * invLen;
+      const nnz = nz * invLen;
+
+      const slope = Math.hypot(dhdx, dhdz);
+      const roadF = h >= WATER_LEVEL ? roadBlendFactor(wx, wz, mapId) : 0;
+      const [br, bg, bb] = sampleBiomeRgb(mapId, h, roadF, slope);
+
+      let shade = 1;
+      if (h >= WATER_LEVEL) {
+        const ndotl = clamp(nnx * lx + nny * ly + nnz * lz, 0, 1);
+        shade = 0.62 + ndotl * 0.58;
+        // Subtle topographic contour lines every 6m above ground
+        const cBand = Math.abs((((h + 0.2) % 6) + 6) % 6 - 3);
+        if (h > 2.5 && cBand > 2.84) {
+          shade *= 0.86;
+        }
+      } else {
+        // Soft water wave shimmer & coastline highlight
+        const nearShore = clamp(1 - Math.abs(WATER_LEVEL - h) / 0.7, 0, 1);
+        const ripple = Math.sin(wx * 0.14 + wz * 0.1) * 0.035;
+        shade = 0.94 + ripple + nearShore * 0.18;
+      }
+
+      const idx = (py * res + px) * 4;
+      data[idx] = clamp(Math.round(br * shade), 0, 255);
+      data[idx + 1] = clamp(Math.round(bg * shade), 0, 255);
+      data[idx + 2] = clamp(Math.round(bb * shade), 0, 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+
+  // Subtle city grid footprint accents so the landscape looks unmistakably readable
+  if (mapId === 'city') {
+    ctx.fillStyle = 'rgba(42, 48, 56, 0.45)';
+    const blocks = [-48, -22, 24, 50];
+    for (const bx of blocks) {
+      for (let bz = -110; bz <= 110; bz += 32) {
+        const cx = ((bx + worldHalfSpan) / (worldHalfSpan * 2)) * res;
+        const cy = ((bz + worldHalfSpan) / (worldHalfSpan * 2)) * res;
+        ctx.fillRect(cx - 3.5, cy - 3.5, 7, 7);
+      }
+    }
+  }
+
+  const url = canvas.toDataURL('image/png');
+  terrainCanvasCache.set(key, url);
+  return url;
+}
+
+function landmarkColor(kind: LandmarkKind): string {
+  switch (kind) {
+    case 'airport':
+      return '#38bdf8';
+    case 'seaport':
+      return '#06b6d4';
+    case 'garage':
+      return '#f59e0b';
+    case 'store':
+      return '#ef4444';
+    case 'hospital':
+      return '#10b981';
+    case 'house':
+      return '#4ade80';
+    default:
+      return '#e2e8f0';
+  }
+}
+
+export function MiniMap({ data }: MiniMapProps) {
+  const [expanded, setExpanded] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 }); // world-unit offset from center
+
+  const pinchRef = useRef<{ dist: number; startZoom: number } | null>(null);
+  const dragRef = useRef<{ x: number; y: number; startPanX: number; startPanY: number } | null>(null);
+
+  const worldHalfSpan = Math.max(240, data.playableRadius * 1.18);
+  const terrainUrl = useMemo(
+    () => getTerrainReliefDataUrl(data.mapId, worldHalfSpan),
+    [data.mapId, worldHalfSpan]
+  );
+
+  // Reset pan if user zooms all the way back out
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const size = 132;
-    if (canvas.width !== size * dpr || canvas.height !== size * dpr) {
-      canvas.width = size * dpr;
-      canvas.height = size * dpr;
+    if (zoom <= 1.01 && (pan.x !== 0 || pan.y !== 0)) {
+      setPan({ x: 0, y: 0 });
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, size, size);
+  }, [zoom, pan.x, pan.y]);
 
-    const cx = size / 2;
-    const cy = size / 2;
-    const radius = size / 2 - 2;
-    const rangeMeters = 195;
-    const scale = radius / rangeMeters;
+  const size = expanded ? 336 : 128;
+  const half = size / 2;
+  const baseRange = expanded ? worldHalfSpan : 175;
+  const range = expanded ? baseRange / zoom : baseRange;
+  const centerX = expanded ? pan.x : data.playerX;
+  const centerZ = expanded ? pan.y : data.playerZ;
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.clip();
+  const clampPan = (px: number, pz: number, z: number) => {
+    const maxOffset = Math.max(0, worldHalfSpan - baseRange / z);
+    return {
+      x: clamp(px, -maxOffset, maxOffset),
+      y: clamp(pz, -maxOffset, maxOffset),
+    };
+  };
 
-    // Warm dark desert radar field
-    ctx.fillStyle = 'rgba(18, 13, 10, 0.88)';
-    ctx.fillRect(0, 0, size, size);
+  const toMap = (wx: number, wz: number) => ({
+    x: half + ((wx - centerX) / range) * half,
+    y: half + ((wz - centerZ) / range) * half,
+  });
 
-    // Subtle concentric range rings
-    ctx.strokeStyle = 'rgba(245, 239, 230, 0.08)';
-    ctx.lineWidth = 1;
-    for (const frac of [0.35, 0.7]) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius * frac, 0, Math.PI * 2);
-      ctx.stroke();
+  // Compute screen-space rect for the cached terrain relief image inside the SVG
+  const topLeftImg = toMap(-worldHalfSpan, -worldHalfSpan);
+  const botRightImg = toMap(worldHalfSpan, worldHalfSpan);
+  const imgW = botRightImg.x - topLeftImg.x;
+  const imgH = botRightImg.y - topLeftImg.y;
+
+  const highwayPath = useMemo(() => {
+    const pts: string[] = [];
+    for (let z = -340; z <= 320; z += 20) {
+      const p = toMap(highwayCenterX(z, data.mapId), z);
+      pts.push(`${pts.length === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`);
     }
+    return pts.join(' ');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.mapId, centerX, centerZ, range, expanded]);
 
-    drawWorldFeatures(
-      ctx,
-      mapData,
-      (wx, wz) => ({
-        x: cx + (wx - mapData.playerX) * scale,
-        y: cy + (wz - mapData.playerZ) * scale,
-      }),
-      scale,
-      false
+  const crossPath = useMemo(() => {
+    const pts: string[] = [];
+    for (let x = -88; x <= 205; x += 18) {
+      const p = toMap(x, crossRoadZ(x, data.mapId));
+      pts.push(`${pts.length === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`);
+    }
+    return pts.join(' ');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.mapId, centerX, centerZ, range, expanded]);
+
+  const adjustZoom = (nextZoom: number) => {
+    const clamped = clamp(nextZoom, MIN_ZOOM, MAX_ZOOM);
+    setZoom(clamped);
+    setPan((prev) => clampPan(prev.x, prev.y, clamped));
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!expanded) return;
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchRef.current = { dist: Math.max(12, Math.hypot(dx, dy)), startZoom: zoom };
+      dragRef.current = null;
+    } else if (e.touches.length === 1) {
+      dragRef.current = {
+        x: e.touches[0].clientX,
+        y: e.touches[0].clientY,
+        startPanX: pan.x,
+        startPanY: pan.y,
+      };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!expanded) return;
+    if (e.touches.length === 2 && pinchRef.current) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.max(12, Math.hypot(dx, dy));
+      const nextZoom = clamp(
+        pinchRef.current.startZoom * (dist / pinchRef.current.dist),
+        MIN_ZOOM,
+        MAX_ZOOM
+      );
+      setZoom(nextZoom);
+      setPan((prev) => clampPan(prev.x, prev.y, nextZoom));
+    } else if (e.touches.length === 1 && dragRef.current && zoom > 1.02) {
+      e.preventDefault();
+      const worldPerPx = (range * 2) / size;
+      const dx = e.touches[0].clientX - dragRef.current.x;
+      const dy = e.touches[0].clientY - dragRef.current.y;
+      setPan(
+        clampPan(
+          dragRef.current.startPanX - dx * worldPerPx,
+          dragRef.current.startPanY - dy * worldPerPx,
+          zoom
+        )
+      );
+    }
+  };
+
+  const handleTouchEnd = () => {
+    pinchRef.current = null;
+    dragRef.current = null;
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!expanded || zoom <= 1.02) return;
+    dragRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      startPanX: pan.x,
+      startPanY: pan.y,
+    };
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!expanded || !dragRef.current || zoom <= 1.02) return;
+    const worldPerPx = (range * 2) / size;
+    const dx = e.clientX - dragRef.current.x;
+    const dy = e.clientY - dragRef.current.y;
+    setPan(
+      clampPan(
+        dragRef.current.startPanX - dx * worldPerPx,
+        dragRef.current.startPanY - dy * worldPerPx,
+        zoom
+      )
     );
+  };
 
-    ctx.restore();
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (!expanded) return;
+    e.preventDefault();
+    adjustZoom(zoom * (e.deltaY < 0 ? 1.18 : 0.85));
+  };
 
-    // North marker tick
-    ctx.fillStyle = '#f5efe6';
-    ctx.font = '700 9px "Chakra Petch", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('N', cx, 11);
-  }, [mapData]);
+  const ap = toMap(AIRPORT_CENTER.x, AIRPORT_CENTER.z);
+  const sp = toMap(SEAPORT_CENTER.x, SEAPORT_CENTER.z);
+  const playerPt = toMap(data.playerX, data.playerZ);
+  const pxScale = expanded ? zoom * 0.72 + 0.28 : 1;
+
+  const renderSvg = () => (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="block select-none">
+      <defs>
+        <clipPath id={expanded ? 'mm-clip-lg' : 'mm-clip-sm'}>
+          <rect x="0" y="0" width={size} height={size} rx="10" />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${expanded ? 'mm-clip-lg' : 'mm-clip-sm'})`}>
+        {/* Ocean backdrop beyond sampled bounds */}
+        <rect x="0" y="0" width={size} height={size} fill="#104e68" />
+
+        {/* Real terrain elevation, hillshading, contours & coastline */}
+        {terrainUrl && (
+          <image
+            href={terrainUrl}
+            x={topLeftImg.x}
+            y={topLeftImg.y}
+            width={Math.max(1, imgW)}
+            height={Math.max(1, imgH)}
+            preserveAspectRatio="none"
+          />
+        )}
+
+        {/* Airport Runway Strip */}
+        <rect
+          x={ap.x - (expanded ? 6 * pxScale : 4)}
+          y={ap.y - (expanded ? 28 * pxScale : 19)}
+          width={expanded ? 12 * pxScale : 8}
+          height={expanded ? 56 * pxScale : 38}
+          fill="#374151"
+          stroke="#cbd5e1"
+          strokeWidth="0.7"
+        />
+
+        {/* Seaport Pier */}
+        <rect
+          x={sp.x - (expanded ? 16 * pxScale : 11)}
+          y={sp.y - (expanded ? 4 * pxScale : 3)}
+          width={expanded ? 32 * pxScale : 22}
+          height={expanded ? 8 * pxScale : 6}
+          fill="#8a7257"
+          stroke="#e7d9c5"
+          strokeWidth="0.5"
+        />
+
+        {/* Highways & Cross-Roads */}
+        <path
+          d={highwayPath}
+          fill="none"
+          stroke="#1e293b"
+          strokeWidth={expanded ? 4.2 : 3.2}
+          opacity="0.75"
+        />
+        <path
+          d={highwayPath}
+          fill="none"
+          stroke="#cbd5e1"
+          strokeWidth={expanded ? 1.8 : 1.3}
+          strokeDasharray={expanded ? '5 4' : 'none'}
+          opacity="0.85"
+        />
+        <path
+          d={crossPath}
+          fill="none"
+          stroke="#1e293b"
+          strokeWidth={expanded ? 3.2 : 2.3}
+          opacity="0.7"
+        />
+
+        {/* Compass North marker */}
+        <text
+          x={size - 12}
+          y={14}
+          fill="#f8fafc"
+          stroke="#0f172a"
+          strokeWidth="2"
+          paintOrder="stroke"
+          fontSize={expanded ? 10 : 7.5}
+          fontWeight="800"
+          textAnchor="middle"
+        >
+          N
+        </text>
+
+        {/* Bay label */}
+        {(() => {
+          const bayPt = toMap(-148, 8);
+          if (bayPt.x < 8 || bayPt.x > size - 8 || bayPt.y < 12 || bayPt.y > size - 8) return null;
+          return (
+            <text
+              x={bayPt.x}
+              y={bayPt.y}
+              fill="#bae6fd"
+              stroke="#082f49"
+              strokeWidth="1.8"
+              paintOrder="stroke"
+              fontSize={expanded ? 10 : 6.8}
+              fontWeight="700"
+              textAnchor="middle"
+            >
+              BAY
+            </text>
+          );
+        })()}
+
+        {/* Landmarks with written names */}
+        {data.landmarks.map((lm) => {
+          const p = toMap(lm.x, lm.z);
+          if (p.x < -14 || p.x > size + 14 || p.y < -14 || p.y > size + 14) return null;
+          const col = landmarkColor(lm.kind);
+          return (
+            <g key={lm.id}>
+              <circle
+                cx={p.x}
+                cy={p.y}
+                r={expanded ? 3.6 : 2.5}
+                fill={col}
+                stroke="#0f172a"
+                strokeWidth="0.9"
+              />
+              <text
+                x={p.x}
+                y={p.y - (expanded ? 6 : 4.2)}
+                fill="#f8fafc"
+                stroke="#0f172a"
+                strokeWidth="2.2"
+                paintOrder="stroke"
+                fontSize={expanded ? 9 : 6.1}
+                fontWeight="700"
+                textAnchor="middle"
+              >
+                {lm.label}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Fuel Nodes */}
+        {data.fuelNodes.map((f) => {
+          if (f.collected) return null;
+          const p = toMap(f.x, f.z);
+          if (p.x < -6 || p.x > size + 6 || p.y < -6 || p.y > size + 6) return null;
+          return (
+            <rect
+              key={f.id}
+              x={p.x - 2.3}
+              y={p.y - 2.3}
+              width={4.6}
+              height={4.6}
+              fill="#f97316"
+              stroke="#0f172a"
+              strokeWidth="0.7"
+            />
+          );
+        })}
+
+        {/* Enterable Vehicles */}
+        {data.vehicles.map((v) => {
+          const p = toMap(v.x, v.z);
+          if (p.x < -6 || p.x > size + 6 || p.y < -6 || p.y > size + 6) return null;
+          const col =
+            v.kind === 'taxi'
+              ? '#facc15'
+              : v.kind === 'boat' || v.kind === 'ship'
+              ? '#22d3ee'
+              : v.kind === 'plane' || v.kind === 'jet'
+              ? '#e879f9'
+              : '#f1f5f9';
+          return (
+            <circle
+              key={v.id}
+              cx={p.x}
+              cy={p.y}
+              r={expanded ? 2.8 : 2}
+              fill={col}
+              stroke="#0f172a"
+              strokeWidth="0.6"
+            />
+          );
+        })}
+
+        {/* Allies, Friendly NPCs & Hostile Raiders */}
+        {data.opponents.map((o) => {
+          const p = toMap(o.x, o.z);
+          if (p.x < -6 || p.x > size + 6 || p.y < -6 || p.y > size + 6) return null;
+          const isAlly = o.category === 'teammate';
+          const isRaider = o.category === 'raider';
+          if (!isAlly && !isRaider && !expanded) return null;
+          return (
+            <circle
+              key={o.id}
+              cx={p.x}
+              cy={p.y}
+              r={isAlly ? (expanded ? 4.3 : 3.2) : isRaider ? (expanded ? 3.2 : 2.3) : 2.7}
+              fill={isAlly ? '#10b981' : isRaider ? '#ef4444' : '#38bdf8'}
+              stroke={isAlly ? '#ecfdf5' : '#0f172a'}
+              strokeWidth={isAlly ? 1.1 : 0.7}
+            />
+          );
+        })}
+
+        {/* Police Interceptor Units */}
+        {data.police?.map((cop) => {
+          const p = toMap(cop.x, cop.z);
+          if (p.x < -8 || p.x > size + 8 || p.y < -8 || p.y > size + 8) return null;
+          return (
+            <circle
+              key={cop.id}
+              cx={p.x}
+              cy={p.y}
+              r={expanded ? 4.2 : 3.2}
+              fill="#ef4444"
+              stroke="#3b82f6"
+              strokeWidth="1.6"
+            />
+          );
+        })}
+
+        {/* Active Mission Objective Beacon */}
+        {data.missionTarget && (() => {
+          const mp = toMap(data.missionTarget.x, data.missionTarget.z);
+          const clampedX = clamp(mp.x, 8, size - 8);
+          const clampedY = clamp(mp.y, 8, size - 8);
+          const r = expanded ? 7 : 5;
+          return (
+            <g>
+              <polygon
+                points={`${clampedX},${clampedY - r} ${clampedX + r},${clampedY} ${clampedX},${clampedY + r} ${clampedX - r},${clampedY}`}
+                fill="#facc15"
+                stroke="#0f172a"
+                strokeWidth="1.2"
+              />
+              <circle
+                cx={clampedX}
+                cy={clampedY}
+                r={r + 3.2}
+                fill="none"
+                stroke="#facc15"
+                strokeWidth="1.1"
+                opacity="0.7"
+              />
+              {expanded && (
+                <text
+                  x={clampedX}
+                  y={clampedY - r - 5}
+                  fill="#fef08a"
+                  stroke="#0f172a"
+                  strokeWidth="2.4"
+                  paintOrder="stroke"
+                  fontSize={9}
+                  fontWeight="800"
+                  textAnchor="middle"
+                >
+                  {data.missionTarget.label}
+                </text>
+              )}
+            </g>
+          );
+        })()}
+
+        {/* Player Direction Arrow */}
+        <g
+          transform={`translate(${playerPt.x.toFixed(1)}, ${playerPt.y.toFixed(1)}) rotate(${(
+            (-data.playerYaw * 180) /
+            Math.PI
+          ).toFixed(1)})`}
+        >
+          <polygon
+            points="0,-6 4.4,4.4 0,2.2 -4.4,4.4"
+            fill="#ffffff"
+            stroke="#0f172a"
+            strokeWidth="1.2"
+          />
+        </g>
+      </g>
+    </svg>
+  );
+
+  if (expanded) {
+    return (
+      <div
+        className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-3"
+        onClick={() => setExpanded(false)}
+      >
+        <div
+          className="rounded-xl border border-stone-500/70 bg-stone-950/95 p-3 shadow-2xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="mb-2 flex items-center justify-between gap-3 text-xs font-bold text-stone-200">
+            <div>
+              <span className="uppercase tracking-wider text-amber-300">
+                {data.mapName} — Landscape Map
+              </span>
+              <span className="ml-2 text-[10px] font-medium text-stone-400">
+                Pinch / scroll to zoom · drag to pan
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              className="rounded bg-stone-800 px-2.5 py-0.5 text-[10px] hover:bg-stone-700"
+            >
+              Close
+            </button>
+          </div>
+
+          <div
+            className="relative touch-none overflow-hidden rounded-[10px] border border-stone-600/80"
+            style={{ cursor: zoom > 1.02 ? 'grab' : 'default' }}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            onTouchCancel={handleTouchEnd}
+            onMouseDown={handleMouseDown}
+            onMouseMove={handleMouseMove}
+            onMouseUp={handleTouchEnd}
+            onMouseLeave={handleTouchEnd}
+            onWheel={handleWheel}
+          >
+            {renderSvg()}
+
+            {/* Zoom Controls */}
+            <div className="absolute right-2 bottom-2 flex items-center gap-1 rounded-lg border border-stone-500/60 bg-stone-950/90 p-1 shadow-lg">
+              <button
+                type="button"
+                aria-label="Zoom out"
+                onClick={() => adjustZoom(zoom / 1.35)}
+                className="h-6 w-6 rounded bg-stone-800 text-xs font-black text-white hover:bg-stone-700"
+              >
+                −
+              </button>
+              <span className="min-w-[34px] text-center font-mono text-[10px] font-bold text-amber-300">
+                {zoom.toFixed(1)}x
+              </span>
+              <button
+                type="button"
+                aria-label="Zoom in"
+                onClick={() => adjustZoom(zoom * 1.35)}
+                className="h-6 w-6 rounded bg-stone-800 text-xs font-black text-white hover:bg-stone-700"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setZoom(1);
+                  setPan({ x: 0, y: 0 });
+                }}
+                className="ml-0.5 rounded bg-stone-700 px-1.5 py-1 text-[9px] font-bold text-stone-100 hover:bg-stone-600"
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-2 flex flex-wrap gap-2 text-[9px] font-semibold text-stone-300">
+            <span className="text-emerald-400">● Ally</span>
+            <span className="text-sky-400">● NPC</span>
+            <span className="text-red-400">● Raider</span>
+            <span className="text-blue-400">● Police</span>
+            <span className="text-yellow-400">● Taxi</span>
+            <span className="text-cyan-400">● Boat/Ship</span>
+            <span className="text-fuchsia-400">● Plane/Jet</span>
+            <span className="text-orange-400">■ Fuel</span>
+            <span className="text-yellow-300">◆ Mission</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <button
       type="button"
-      onClick={onExpand}
-      title="Open full world map (M)"
-      aria-label="Open full world map"
-      className="pointer-events-auto group relative h-[112px] w-[112px] shrink-0 overflow-hidden rounded-full border border-[#f5efe6]/30 transition-colors hover:border-amber-400 sm:h-[132px] sm:w-[132px]"
-      style={{ backgroundColor: 'rgba(12, 9, 7, 0.86)' }}
+      onClick={() => {
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+        setExpanded(true);
+      }}
+      aria-label="Expand map"
+      className="pointer-events-auto overflow-hidden rounded-xl border border-white/30 bg-stone-950/80 shadow-lg"
     >
-      <canvas ref={canvasRef} className="h-full w-full" />
-      <span
-        className="absolute bottom-1.5 right-1/2 flex translate-x-1/2 items-center gap-0.5 border border-[#f5efe6]/20 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-[#e8dfd2] uppercase group-hover:border-amber-400/70 group-hover:text-amber-300"
-        style={{ backgroundColor: 'rgba(12, 9, 7, 0.82)' }}
-      >
-        <Maximize2 className="h-2.5 w-2.5" />
-        Map
-      </span>
-    </button>
-  );
-}
-
-export function WorldMapModal({
-  mapData,
-  collected,
-  totalFuel,
-  suppliesFound,
-  totalSupplies,
-  onClose,
-}: {
-  mapData: MiniMapSnapshot;
-  collected: number;
-  totalFuel: number;
-  suppliesFound: number;
-  totalSupplies: number;
-  onClose: () => void;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const w = canvas.clientWidth || 560;
-    const h = canvas.clientHeight || 420;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    ctx.fillStyle = '#140f0b';
-    ctx.fillRect(0, 0, w, h);
-
-    // Subtle map grid lines
-    const cx = w / 2;
-    const cy = h / 2;
-    const worldSpan = PLAYABLE_RADIUS * 2.25;
-    const scale = Math.min(w, h) / worldSpan;
-
-    ctx.strokeStyle = 'rgba(245, 239, 230, 0.05)';
-    ctx.lineWidth = 1;
-    const step = 100 * scale;
-    for (let gx = cx % step; gx < w; gx += step) {
-      ctx.beginPath();
-      ctx.moveTo(gx, 0);
-      ctx.lineTo(gx, h);
-      ctx.stroke();
-    }
-    for (let gy = cy % step; gy < h; gy += step) {
-      ctx.beginPath();
-      ctx.moveTo(0, gy);
-      ctx.lineTo(w, gy);
-      ctx.stroke();
-    }
-
-    drawWorldFeatures(
-      ctx,
-      mapData,
-      (wx, wz) => ({
-        x: cx + wx * scale,
-        y: cy + wz * scale,
-      }),
-      scale,
-      true
-    );
-
-    // Cardinal direction marks
-    ctx.fillStyle = 'rgba(245, 239, 230, 0.6)';
-    ctx.font = '700 12px "Chakra Petch", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('N', cx, 18);
-    ctx.fillText('S', cx, h - 10);
-    ctx.textAlign = 'left';
-    ctx.fillText('W', 10, cy + 4);
-    ctx.textAlign = 'right';
-    ctx.fillText('E', w - 10, cy + 4);
-  }, [mapData]);
-
-  return (
-    <div
-      className="fixed inset-0 z-40 flex items-center justify-center p-4 sm:p-6"
-      style={{ backgroundColor: 'rgba(9, 7, 5, 0.88)' }}
-    >
-      <div className="flex h-full max-h-[620px] w-full max-w-3xl flex-col border border-[#f5efe6]/20 bg-[#140f0b]">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#f5efe6]/15 px-4 py-3">
-          <div>
-            <h2 className="font-display text-lg font-bold tracking-[0.08em] text-[#f5efe6] uppercase">
-              Desert Sector Map
-            </h2>
-            <p className="text-xs text-[#c8b9a6] tabular-nums">
-              Fuel {collected}/{totalFuel} · Supplies {suppliesFound}/{totalSupplies}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close world map"
-            className="flex min-h-[40px] items-center gap-1.5 border border-[#f5efe6]/20 px-3 text-xs font-semibold text-[#f5efe6] uppercase transition-colors hover:border-amber-400 hover:text-amber-300"
-          >
-            <X className="h-4 w-4" />
-            Close
-          </button>
-        </div>
-
-        {/* Map Canvas */}
-        <div className="relative flex-1 overflow-hidden">
-          <canvas ref={canvasRef} className="h-full w-full block" />
-        </div>
-
-        {/* Legend */}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#f5efe6]/15 px-4 py-2.5 text-[11px] text-[#d6c9b8]">
-          <LegendItem swatchClass="bg-amber-400 rotate-45" label="Fuel / Mission" />
-          <LegendItem swatchClass="bg-emerald-400 rounded-full" label="Survivor / Supply" />
-          <LegendItem swatchClass="bg-red-500" label="Raider / Station" />
-          <LegendItem swatchClass="bg-cyan-400 rounded-full" label="Racer / Checkpoint" />
-          <LegendItem swatchClass="bg-slate-300 rounded-full" label="Civilian" />
-          <LegendItem swatchClass="bg-red-400/70" label="Storm Front" />
-        </div>
+      {renderSvg()}
+      <div className="flex items-center justify-between bg-stone-950/90 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-stone-200">
+        <span>{data.mapName}</span>
+        <span className="text-amber-300">ZOOM</span>
       </div>
-    </div>
-  );
-}
-
-function LegendItem({ swatchClass, label }: { swatchClass: string; label: string }) {
-  return (
-    <span className="flex items-center gap-2 whitespace-nowrap">
-      <span className={`inline-block h-2.5 w-2.5 ${swatchClass}`} />
-      {label}
-    </span>
+    </button>
   );
 }

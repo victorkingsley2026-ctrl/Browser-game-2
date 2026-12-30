@@ -15,16 +15,18 @@ import {
   HIGHWAY_Z_MIN,
 } from '../game/constants';
 import {
+  AIRPORT_CENTER,
   crossRoadTangentAngle,
   crossRoadZ,
   groundHeightAt,
   highwayCenterX,
   highwayTangentAngle,
+  isPointInWater,
   roadBlendFactor,
   seededRandom,
   type TerrainHeightfield,
 } from '../game/terrainMath';
-import type { GraphicsPreset, ObstacleCollider, WorldMapDef } from '../game/types';
+import type { GraphicsPreset, ObstacleCollider, WeatherId, WorldMapDef } from '../game/types';
 import { buildExtraBiomeArchitecture } from './biomeProps';
 
 export interface FuelVisualNode {
@@ -68,6 +70,7 @@ export interface DesertWorld {
   supplyVisuals: SupplyVisualNode[];
   checkpointVisuals: CheckpointVisualNode[];
   update: (elapsed: number) => void;
+  setWeather: (weather: WeatherId) => void;
   resetPickups: () => void;
   dispose: () => void;
 }
@@ -188,21 +191,22 @@ export function createDesertWorld(
     const radial = Math.hypot(x, z);
     const roadBlend = roadBlendFactor(x, z, mapDef.id);
 
-    if (mapDef.id === 'coastal_run' && x < -10) {
-      tmpColor.copy(cSand).lerp(cDustyBase, 0.55);
+    if (x < -76) {
+      // Coastal beach sand & seabed tint along western ocean bay
+      tmpColor.set('#c4b494').lerp(new THREE.Color('#6b7f82'), THREE.MathUtils.clamp((-76 - x) / 36, 0, 1));
     } else if (radial > mapDef.playableRadius - 10) {
       const mT = THREE.MathUtils.clamp((radial - (mapDef.playableRadius - 10)) / 185, 0, 1);
       tmpColor.copy(cSand).lerp(cMountain, mT);
-      if (y > 42) {
-        tmpColor.lerp(cHighRock, THREE.MathUtils.clamp((y - 42) / 68, 0, 0.72));
+      if (y > 38) {
+        tmpColor.lerp(cHighRock, THREE.MathUtils.clamp((y - 38) / 60, 0, 0.76));
       }
     } else if (y > 8) {
       const cT = THREE.MathUtils.clamp((y - 8) / 18, 0, 1);
       tmpColor.copy(cSand).lerp(cCanyon, cT);
     } else {
       const crestT = THREE.MathUtils.clamp((y + 2) / 9, 0, 1);
-      tmpColor.copy(cDustyBase).lerp(cSand, 0.6).lerp(cDuneCrest, crestT * 0.42);
-      tmpColor.lerp(cDustyBase, roadBlend * 0.46);
+      tmpColor.copy(cDustyBase).lerp(cSand, 0.62).lerp(cDuneCrest, crestT * 0.36);
+      tmpColor.lerp(cDustyBase, roadBlend * 0.44);
     }
 
     colors[i * 3] = tmpColor.r;
@@ -217,9 +221,9 @@ export function createDesertWorld(
     new THREE.MeshStandardMaterial({
       map: textures.sandAlbedo,
       normalMap: preset.useNormalMaps ? textures.sandNormal : undefined,
-      normalScale: new THREE.Vector2(0.75, 0.75),
+      normalScale: new THREE.Vector2(0.55, 0.55),
       roughnessMap: preset.useNormalMaps ? textures.sandRoughness : undefined,
-      roughness: 0.96,
+      roughness: mapDef.id === 'snow' ? 0.88 : 0.95,
       metalness: 0.02,
       vertexColors: true,
     })
@@ -230,7 +234,7 @@ export function createDesertWorld(
 
   // Async upgrade terrain surface with REAL Poly Haven CC0 1K PBR textures
   const realTerrainTexFolder =
-    mapDef.id === 'countryside' ? ASSET_PATHS.texAerialGrass : ASSET_PATHS.texAerialSand;
+    mapDef.id === 'village' ? ASSET_PATHS.texAerialGrass : ASSET_PATHS.texAerialSand;
   loadPbrTextureSet(realTerrainTexFolder, 26, 26, preset.useNormalMaps ? 4 : 2).then((pbr) => {
     if (disposed) return;
     if (pbr.map) {
@@ -327,15 +331,15 @@ export function createDesertWorld(
       const ang = highwayTangentAngle(z, mapDef.id);
       return { cx: highwayCenterX(z, mapDef.id), cz: z, nx: Math.cos(ang), nz: -Math.sin(ang) };
     },
-    mapDef.id === 'dead_city' ? 7.8 : HIGHWAY_HALF_WIDTH,
+    mapDef.id === 'city' ? 7.8 : HIGHWAY_HALF_WIDTH,
     0.08
   );
 
-  if (mapDef.id !== 'dead_city') {
+  if (mapDef.id !== 'city') {
     buildRoadRibbon(
       96,
       (t) => {
-        const minX = mapDef.id === 'coastal_run' ? -4 : CROSSROAD_X_MIN;
+        const minX = -72;
         const x = THREE.MathUtils.lerp(minX, CROSSROAD_X_MAX, t);
         const ang = crossRoadTangentAngle(x, mapDef.id);
         return { cx: x, cz: crossRoadZ(x, mapDef.id), nx: -Math.sin(ang), nz: Math.cos(ang) };
@@ -346,11 +350,11 @@ export function createDesertWorld(
   }
 
   // --- 3. Roadside Wooden Utility Poles, Sagging Power Lines & Warning Signs ---
-  if (mapDef.id === 'dustland' || mapDef.id === 'coastal_run') {
+  if (mapDef.id === 'desert' || mapDef.id === 'village') {
     const poleGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.14, 7.6, 6));
     const armGeo = trackGeo(new THREE.BoxGeometry(2.6, 0.14, 0.14));
     const wireMat = trackMat(new THREE.LineBasicMaterial({ color: '#2b2926' }));
-    const poleSide = mapDef.id === 'coastal_run' ? 9.2 : -8.6;
+    const poleSide = -8.6;
     const poleTops: THREE.Vector3[] = [];
     for (let z = 210; z >= -270; z -= 48) {
       const px = highwayCenterX(z, mapDef.id) + poleSide;
@@ -377,7 +381,7 @@ export function createDesertWorld(
   }
 
   // Yellow weathered warning signs along highway curves
-  if (mapDef.id !== 'dead_city') {
+  if (mapDef.id !== 'city') {
     const signPostGeo = trackGeo(new THREE.CylinderGeometry(0.05, 0.055, 2.5, 5));
     const signBoardGeo = trackGeo(new THREE.BoxGeometry(0.92, 0.92, 0.04));
     for (const sz of [148, 48, -22, -108, -198]) {
@@ -395,7 +399,7 @@ export function createDesertWorld(
     }
   }
 
-  if (mapDef.id === 'dustland') {
+  if (mapDef.id === 'desert') {
 
   // --- 4. Abandoned Petrol Stations with Oil Drums & AC Roof Units ---
   const drumGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.92, 10));
@@ -410,17 +414,27 @@ export function createDesertWorld(
     slab.receiveShadow = true;
     g.add(slab);
 
-    const canopy = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(12.5, 0.56, 8.2)), concreteMat);
+    const canopy = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(12.6, 0.56, 8.2)), concreteMat);
     canopy.position.set(0, 5.2, 1.5);
     canopy.castShadow = preset.shadows;
     canopy.receiveShadow = true;
     g.add(canopy);
 
-    const fascia = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(12.75, 0.44, 8.45)), fadedRedMat);
-    fascia.position.set(0, 5.6, 1.5);
+    const fascia = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(12.9, 0.52, 8.5)), fadedRedMat);
+    fascia.position.set(0, 5.62, 1.5);
     g.add(fascia);
 
-    const colGeo = trackGeo(new THREE.CylinderGeometry(0.22, 0.26, 5.1, 8));
+    // Subtle recessed canopy down-light strips
+    const stripGeo = trackGeo(new THREE.BoxGeometry(2.6, 0.08, 0.35));
+    const stripMat = trackMat(new THREE.MeshBasicMaterial({ color: '#ece7dc' }));
+    for (const lx of [-3.4, 0, 3.4]) {
+      const strip = new THREE.Mesh(stripGeo, stripMat);
+      strip.position.set(lx, 4.91, 1.5);
+      g.add(strip);
+    }
+
+    const colGeo = trackGeo(new THREE.CylinderGeometry(0.22, 0.26, 5.1, 12));
+    const colBaseGeo = trackGeo(new THREE.CylinderGeometry(0.36, 0.4, 0.38, 12));
     for (const [cx, cz] of [
       [-4.6, -1.4],
       [4.6, -1.4],
@@ -430,19 +444,37 @@ export function createDesertWorld(
       const col = new THREE.Mesh(colGeo, rustMetalMat);
       col.position.set(cx, 2.6, cz);
       col.castShadow = preset.shadows;
-      g.add(col);
+      const cBase = new THREE.Mesh(colBaseGeo, concreteMat);
+      cBase.position.set(cx, 0.28, cz);
+      g.add(col, cBase);
     }
 
-    const islandGeo = trackGeo(new THREE.BoxGeometry(3.2, 0.28, 1.3));
-    const pumpGeo = trackGeo(new THREE.BoxGeometry(0.68, 1.72, 0.52));
+    const islandGeo = trackGeo(new THREE.BoxGeometry(3.4, 0.28, 1.4));
+    const pumpBodyGeo = trackGeo(new THREE.BoxGeometry(0.76, 1.38, 0.48));
+    const pumpTopGeo = trackGeo(new THREE.BoxGeometry(0.84, 0.42, 0.54));
+    const screenGeo = trackGeo(new THREE.BoxGeometry(0.46, 0.32, 0.52));
+    const bollardGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.92, 10));
+    const hoseMat = trackMat(new THREE.MeshStandardMaterial({ color: '#1b1d1f', roughness: 0.88 }));
     for (const px of [-2.4, 2.4]) {
       const island = new THREE.Mesh(islandGeo, concreteMat);
       island.position.set(px, 0.26, 1.5);
+      island.receiveShadow = true;
       g.add(island);
-      const pump = new THREE.Mesh(pumpGeo, fadedTealMat);
-      pump.position.set(px, 1.24, 1.5);
+      const pump = new THREE.Mesh(pumpBodyGeo, fadedTealMat);
+      pump.position.set(px, 1.06, 1.5);
       pump.castShadow = preset.shadows;
-      g.add(pump);
+      const pumpTop = new THREE.Mesh(pumpTopGeo, fadedRedMat);
+      pumpTop.position.set(px, 1.92, 1.5);
+      const screen = new THREE.Mesh(screenGeo, darkWindowMat);
+      screen.position.set(px, 1.38, 1.5);
+      const hose = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.24, 0.032, 8, 14, Math.PI)), hoseMat);
+      hose.position.set(px + 0.42, 1.08, 1.5);
+      hose.rotation.z = Math.PI * 0.5;
+      const bolL = new THREE.Mesh(bollardGeo, warnSignMat);
+      bolL.position.set(px - 1.45, 0.72, 1.5);
+      const bolR = new THREE.Mesh(bollardGeo, warnSignMat);
+      bolR.position.set(px + 1.45, 0.72, 1.5);
+      g.add(pump, pumpTop, screen, hose, bolL, bolR);
     }
 
     const bldg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(13.5, 4.3, 5.6)), stuccoMat);
@@ -598,50 +630,8 @@ export function createDesertWorld(
     root.add(g);
   };
 
-  buildSettlement('settlement-west', -132, crossRoadZ(-132) + 20);
-  buildSettlement('settlement-east', 148, crossRoadZ(148) - 18);
-
-  // --- 6. Collapsed Highway Overpass Arch ---
-  const overpassZ = -58;
-  const overpassX = highwayCenterX(overpassZ);
-  const overpassAng = highwayTangentAngle(overpassZ);
-  const overpassGroup = new THREE.Group();
-  overpassGroup.position.set(overpassX, groundHeightAt(overpassX, overpassZ), overpassZ);
-  overpassGroup.rotation.y = overpassAng;
-
-  const pillarGeo = trackGeo(new THREE.BoxGeometry(3.0, 12.2, 5.2));
-  const deckGeo = trackGeo(new THREE.BoxGeometry(29, 2.0, 6.8));
-  const pL = new THREE.Mesh(pillarGeo, concreteMat);
-  pL.position.set(-11.2, 5.4, 0);
-  pL.castShadow = preset.shadows;
-  pL.receiveShadow = true;
-  overpassGroup.add(pL);
-  const pR = new THREE.Mesh(pillarGeo, concreteMat);
-  pR.position.set(11.2, 5.4, 0);
-  pR.castShadow = preset.shadows;
-  pR.receiveShadow = true;
-  overpassGroup.add(pR);
-  const deck = new THREE.Mesh(deckGeo, concreteMat);
-  deck.position.set(0, 11.4, 0);
-  deck.rotation.z = -0.04;
-  deck.castShadow = preset.shadows;
-  deck.receiveShadow = true;
-  overpassGroup.add(deck);
-  root.add(overpassGroup);
-
-  const cosOv = Math.cos(overpassAng);
-  const sinOv = Math.sin(overpassAng);
-  for (const lx of [-11.2, 11.2]) {
-    colliders.push({
-      id: `overpass-${lx}`,
-      x: overpassX + lx * cosOv,
-      z: overpassZ - lx * sinOv,
-      radius: 2.5,
-      height: 12,
-      kind: 'pillar',
-    });
-  }
-  } // end if (mapDef.id === 'dustland')
+  buildSettlement('settlement-east', 102, crossRoadZ(102) + 46);
+  } // end if (mapDef.id === 'desert')
 
   // --- 7. Detailed Limestone & Sandstone Rocks (with Roughness + Normal Maps) ---
   const rng = seededRandom(71829);
@@ -677,18 +667,19 @@ export function createDesertWorld(
   let placedRocks = 0;
 
   const isNearReservedSpot = (x: number, z: number): boolean => {
-    if (mapDef.id === 'coastal_run' && x < 2) return true;
+    if (x < -74 || isPointInWater(x, z, mapDef.id)) return true;
+    // Keep Airport runway & apron totally clear
+    if (Math.abs(x - AIRPORT_CENTER.x) < 58 && Math.abs(z - AIRPORT_CENTER.z) < 88) return true;
     if (roadBlendFactor(x, z, mapDef.id) > 0.12) return true;
     if (Math.hypot(x - START_POS.x, z - START_POS.z) < 24) return true;
-    if (mapDef.id === 'dustland') {
-      if (Math.hypot(x - (highwayCenterX(92, 'dustland') + 21), z - 92) < 22) return true;
-      if (Math.hypot(x - (highwayCenterX(-138, 'dustland') - 23), z + 138) < 24) return true;
-      if (Math.hypot(x + 132, z - (crossRoadZ(-132, 'dustland') + 20)) < 28) return true;
-      if (Math.hypot(x - 148, z - (crossRoadZ(148, 'dustland') - 18)) < 26) return true;
-    }
-    if (mapDef.id === 'dead_city') {
-      // Keep central building grid open so rocks only sit along outer ruins/parks
-      if (Math.abs(x) < 175 && Math.abs(z) < 195) return true;
+    // Keep central garage / weapon store / town pad clear
+    if (Math.abs(x) < 58 && Math.abs(z) < 110 && mapDef.id === 'city') return true;
+    if (Math.hypot(x - 18, z - 28) < 22) return true;
+    if (Math.hypot(x + 22, z - 44) < 22) return true;
+    if (mapDef.id === 'desert') {
+      if (Math.hypot(x - (highwayCenterX(92, 'desert') + 21), z - 92) < 24) return true;
+      if (Math.hypot(x - (highwayCenterX(-138, 'desert') - 23), z + 138) < 26) return true;
+      if (Math.hypot(x - 102, z - (crossRoadZ(102, 'desert') + 46)) < 26) return true;
     }
     for (const fn of FUEL_NODES) if (Math.hypot(x - fn.x, z - fn.z) < 10.5) return true;
     for (const sc of SUPPLY_CACHES) if (Math.hypot(x - sc.x, z - sc.z) < 7) return true;
@@ -790,8 +781,10 @@ export function createDesertWorld(
       dummy.scale.set(s * 0.95, s * 0.52, s * 0.95);
       dummy.updateMatrix();
       leafInst.setMatrixAt(pt * 2 + b, dummy.matrix);
-      if (mapDef.id === 'countryside') {
-        tint.setHSL(0.28 + rng() * 0.06, 0.48 + rng() * 0.14, 0.28 + rng() * 0.12);
+      if (mapDef.id === 'village') {
+        tint.setHSL(0.28 + rng() * 0.06, 0.44 + rng() * 0.12, 0.28 + rng() * 0.1);
+      } else if (mapDef.id === 'snow') {
+        tint.setHSL(0.36 + rng() * 0.04, 0.18, 0.34 + rng() * 0.14);
       } else {
         tint.setHSL(0.18 + rng() * 0.05, 0.2, 0.34 + rng() * 0.1);
       }
@@ -819,8 +812,7 @@ export function createDesertWorld(
     const d = 16 + rng() * (PLAYABLE_RADIUS - 16);
     const x = Math.cos(a) * d;
     const z = Math.sin(a) * d;
-    if (Math.abs(x - highwayCenterX(z)) < 7.8 && z > HIGHWAY_Z_MIN && z < HIGHWAY_Z_MAX) continue;
-    if (Math.abs(z - crossRoadZ(x)) < 6.8 && x > CROSSROAD_X_MIN && x < CROSSROAD_X_MAX) continue;
+    if (isNearReservedSpot(x, z)) continue;
     const y = groundHeightAt(x, z);
     const s = 0.55 + rng() * 0.85;
     dummy.position.set(x, y + s * 0.22, z);
@@ -828,8 +820,10 @@ export function createDesertWorld(
     dummy.scale.set(s * (1 + rng() * 0.5), s * 0.46, s * (1 + rng() * 0.5));
     dummy.updateMatrix();
     bushInst.setMatrixAt(pb, dummy.matrix);
-    if (mapDef.id === 'countryside') {
-      tint.setHSL(0.26 + rng() * 0.08, 0.42 + rng() * 0.14, 0.26 + rng() * 0.12);
+    if (mapDef.id === 'village') {
+      tint.setHSL(0.26 + rng() * 0.08, 0.42 + rng() * 0.12, 0.26 + rng() * 0.1);
+    } else if (mapDef.id === 'snow') {
+      tint.setHSL(0.55, 0.08, 0.72 + rng() * 0.14);
     } else {
       tint.setHSL(0.15 + rng() * 0.06, 0.18 + rng() * 0.1, 0.32 + rng() * 0.12);
     }
@@ -917,10 +911,9 @@ export function createDesertWorld(
     canister.add(s2);
     group.add(canister);
 
-    // Subtle realistic drifting smoke column rising against the blue sky
+    // Clean marker beacon hidden (no smoke particle plume per user request)
     const beacon = new THREE.Mesh(smokeGeo, smokeColumnMat);
-    beacon.position.y = 29;
-    beacon.frustumCulled = false;
+    beacon.visible = false;
     group.add(beacon);
 
     root.add(group);
@@ -973,10 +966,10 @@ export function createDesertWorld(
   loadLocalGltf(ASSET_PATHS.envStreetLamp01).then((gltf) => {
     if (disposed || !gltf) return;
     const lampZList =
-      mapDef.id === 'dead_city'
+      mapDef.id === 'city'
         ? [150, 90, 30, -30, -90, -150]
         : [155, 92, 20, -40, -138];
-    const sideOffset = mapDef.id === 'dead_city' ? 9.2 : 8.6;
+    const sideOffset = mapDef.id === 'city' ? 9.2 : 8.6;
     for (let i = 0; i < lampZList.length; i++) {
       const lz = lampZList[i];
       const side = i % 2 === 0 ? 1 : -1;
@@ -1096,6 +1089,29 @@ export function createDesertWorld(
         if (sv.collected) continue;
         sv.crate.rotation.y = elapsed * 0.65 + i;
       }
+    },
+    setWeather(weather) {
+      biomeHandle.setWeather(weather);
+      const isRain = weather === 'rain';
+      const isSnow = weather === 'snow';
+      const isSand = weather === 'sandstorm';
+      const isMuted = weather === 'overcast' || weather === 'fog';
+
+      roadMat.roughness = isRain ? 0.16 : isSnow ? 0.58 : 0.88;
+      roadMat.metalness = isRain ? 0.28 : 0.04;
+      roadMat.color.set(isRain ? '#9ca6b0' : isSnow ? '#d4dee8' : isSand ? '#c8b08c' : isMuted ? '#d8dde2' : '#ffffff');
+
+      terrainMat.roughness = isRain ? 0.34 : isSnow ? 0.72 : mapDef.id === 'snow' ? 0.84 : 0.94;
+      terrainMat.color.set(isRain ? '#b8bec4' : isSnow ? '#dce6f0' : isSand ? '#ccb28c' : isMuted ? '#dde0e2' : '#ffffff');
+
+      concreteMat.roughness = isRain ? 0.28 : 0.88;
+      concreteMat.color.set(isRain ? '#9ea4aa' : isSnow ? '#dce2e8' : isSand ? '#c9b08e' : '#ffffff');
+
+      stuccoMat.roughness = isRain ? 0.34 : 0.92;
+      stuccoMat.color.set(isRain ? '#a9adb0' : isSnow ? '#e2e6ea' : isSand ? '#ccb089' : '#ffffff');
+
+      rockMat.roughness = isRain ? 0.38 : 0.92;
+      rockMat.color.set(isRain ? '#a8afb5' : isSnow ? '#dce2e6' : isSand ? '#c8ac88' : '#ffffff');
     },
     resetPickups() {
       for (const fv of fuelVisuals) {

@@ -2,11 +2,13 @@ import type {
   ArmorTierId,
   BuggyLoadout,
   CheckpointConfig,
+  DecalId,
   FuelNodeConfig,
   GraphicsPreset,
   GraphicsQuality,
   LandmarkMapItem,
   LoadoutStats,
+  NitroTierId,
   PaintWearId,
   SupplyCacheConfig,
   TireTreadId,
@@ -160,6 +162,8 @@ export const DEFAULT_LOADOUT: BuggyLoadout = {
   paintWear: 'sunbleached',
   armorPlates: 'reinforced',
   tireTread: 'allterrain',
+  nitroTier: 'stock',
+  decal: 'stripes',
 };
 
 export const PAINT_WEAR_OPTIONS: Array<{
@@ -246,6 +250,60 @@ export const ARMOR_OPTIONS: Array<{
     accelMul: 0.9,
     massLabel: '1,690 kg',
   },
+  {
+    id: 'warlord',
+    label: 'Warlord Cage',
+    desc: 'Welded spike plow, window slats & max plating.',
+    damageTakenMul: 0.38,
+    accelMul: 0.86,
+    massLabel: '1,840 kg',
+  },
+];
+
+export const NITRO_OPTIONS: Array<{
+  id: NitroTierId;
+  label: string;
+  desc: string;
+  powerMul: number;
+  drainMul: number;
+  regenMul: number;
+}> = [
+  {
+    id: 'stock',
+    label: 'Stock',
+    desc: 'Standard single-stage boost bottle.',
+    powerMul: 1.0,
+    drainMul: 1.0,
+    regenMul: 1.0,
+  },
+  {
+    id: 'twinstage',
+    label: 'Twin-Stage',
+    desc: 'Dual rear canisters for harder surge.',
+    powerMul: 1.32,
+    drainMul: 0.92,
+    regenMul: 1.25,
+  },
+  {
+    id: 'overdrive',
+    label: 'Overdrive',
+    desc: 'Supercharged wasteland injector.',
+    powerMul: 1.65,
+    drainMul: 0.78,
+    regenMul: 1.55,
+  },
+];
+
+export const DECAL_OPTIONS: Array<{
+  id: DecalId;
+  label: string;
+  swatch: string;
+}> = [
+  { id: 'clean', label: 'Clean', swatch: '#64748b' },
+  { id: 'stripes', label: 'Stripes', swatch: '#d97706' },
+  { id: 'hazard', label: 'Hazard', swatch: '#eab308' },
+  { id: 'warband', label: 'Warband', swatch: '#b91c1c' },
+  { id: 'scorched', label: 'Scorched', swatch: '#57534e' },
 ];
 
 export const TIRE_OPTIONS: Array<{
@@ -289,6 +347,7 @@ export const TIRE_OPTIONS: Array<{
 export function computeLoadoutStats(loadout: BuggyLoadout): LoadoutStats {
   const armor = ARMOR_OPTIONS.find((a) => a.id === loadout.armorPlates) ?? ARMOR_OPTIONS[1];
   const tire = TIRE_OPTIONS.find((t) => t.id === loadout.tireTread) ?? TIRE_OPTIONS[0];
+  const nitro = NITRO_OPTIONS.find((n) => n.id === loadout.nitroTier) ?? NITRO_OPTIONS[0];
   const tireRadiusScale =
     loadout.tireTread === 'dunepaddle'
       ? 1.05
@@ -303,6 +362,9 @@ export function computeLoadoutStats(loadout: BuggyLoadout): LoadoutStats {
     damageTakenMul: armor.damageTakenMul,
     fuelDrainMul: tire.fuelDrainMul,
     tireRadiusScale,
+    nitroPowerMul: nitro.powerMul,
+    nitroDrainMul: nitro.drainMul,
+    nitroRegenMul: nitro.regenMul,
     massLabel: armor.massLabel,
   };
 }

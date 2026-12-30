@@ -79,7 +79,7 @@ function computeWheelSupportGround(
 
   const wheelAvg = sum * 0.25;
   // Ensures vehicle sits naturally on all 4 wheels AND never penetrates crests, ridges, or road edges
-  const supportGround = Math.max(centerGround, wheelAvg, maxW - 0.28) + tireLift;
+  const supportGround = Math.max(centerGround, wheelAvg, maxW - 0.12) + tireLift;
   return { centerGround: centerGround + tireLift, supportGround, maxWheelGround: maxW + tireLift };
 }
 
@@ -355,9 +355,9 @@ export function stepVehiclePhysics(
     }
   }
 
-  // Coastal water boundary keeps player from driving endlessly into deep ocean
-  if (mapDef.id === 'coastal_run' && state.x < -20) {
-    state.x = -20;
+  // Coastal water boundary keeps cars from driving endlessly into deep ocean
+  if (mapDef.atmosphere.hasOcean && state.x < -88) {
+    state.x = -88;
     if (state.vx < 0) state.vx *= -0.35;
     state.forwardSpeed = state.vx * nSin + state.vz * nCos;
   }
@@ -443,14 +443,15 @@ export function stepVehiclePhysics(
   const heaveAccel = -state.heave * springK - state.heaveVel * dampC;
   state.heaveVel += heaveAccel * dt;
   // Prevent bottom-out penetration into terrain when landing hard
-  state.heave = Math.max(-0.14, Math.min(0.18, state.heave + state.heaveVel * dt));
+  state.heave = Math.max(-0.08, Math.min(0.18, state.heave + state.heaveVel * dt));
 
   // Individual wheel suspension travel tracking exact triangle surface beneath each tire
   for (let i = 0; i < 4; i++) {
+    const exactWheelDiff = _wHeights[i] + tireLift - state.y;
     const rawOffset = state.grounded
-      ? Math.max(-0.24, Math.min(0.32, _wHeights[i] + tireLift - state.y))
-      : -0.22;
-    state.suspOffsets[i] += (rawOffset - state.suspOffsets[i]) * Math.min(1, 20 * dt);
+      ? Math.max(Math.min(-0.14, exactWheelDiff), Math.min(0.34, exactWheelDiff))
+      : -0.14;
+    state.suspOffsets[i] += (rawOffset - state.suspOffsets[i]) * Math.min(1, 22 * dt);
   }
 
   // Exact pitch & roll signs matching Three.js right-handed axes (+Z forward, +X left):

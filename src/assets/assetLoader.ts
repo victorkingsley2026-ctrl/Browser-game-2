@@ -14,6 +14,7 @@ const texCache = new Map<string, Promise<THREE.Texture | null>>();
 export const ASSET_PATHS = {
   // Real rigged & animated GLB characters
   charSoldier: '/assets/characters/soldier.glb',
+  charXbot: '/assets/characters/xbot.glb',
   charCesiumMan: '/assets/characters/cesium_man.glb',
   charRobotHero: '/assets/characters/robot_hero.glb',
 
@@ -29,6 +30,10 @@ export const ASSET_PATHS = {
   propMilitaryCrate: '/assets/props/old_military_crate/old_military_crate_1k.gltf',
   propRoadBarrier: '/assets/props/concrete_road_barrier_02/concrete_road_barrier_02_1k.gltf',
   envStreetLamp01: '/assets/environment/street_lamp_01/street_lamp_01_1k.gltf',
+  envGrassBermuda01: '/assets/environment/grass_bermuda_01/grass_bermuda_01_1k.gltf',
+  envShrub02: '/assets/environment/shrub_02/shrub_02_1k.gltf',
+  envShrub04: '/assets/environment/shrub_04/shrub_04_1k.gltf',
+  envRock07: '/assets/environment/rock_07/rock_07_1k.gltf',
 
   // Real Poly Haven CC0 1K PBR Texture sets
   texAsphalt01: '/assets/textures/asphalt_01',

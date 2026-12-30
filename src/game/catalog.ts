@@ -1,0 +1,505 @@
+import type {
+  CarBrandDef,
+  ChallengeProgress,
+  OutfitId,
+  PlayerLoadoutState,
+  ScopeId,
+  VehicleId,
+  WeaponDef,
+  WeaponId,
+  WeatherId,
+} from './types';
+
+// Strictly ONLY two currencies across the entire game: Cash ($) and Gold (G).
+export interface OutfitCatalogEntry {
+  id: OutfitId;
+  name: string;
+  desc: string;
+  cashPrice: number;
+  goldPrice: number;
+  swatchHex: string;
+  accentHex: string;
+  useSoldierMesh?: boolean;
+  hasHelmet?: boolean;
+  hasVest?: boolean;
+  hasPack?: boolean;
+}
+
+export const OUTFIT_CATALOG: Record<OutfitId, OutfitCatalogEntry> = {
+  civilian: {
+    id: 'civilian',
+    name: 'Normal Clothes',
+    desc: 'Everyday jacket, shirt & jeans. Included free.',
+    cashPrice: 0,
+    goldPrice: 0,
+    swatchHex: '#4f6272',
+    accentHex: '#cbd5e1',
+  },
+  street_jacket: {
+    id: 'street_jacket',
+    name: 'Urban Jacket',
+    desc: 'Fitted dark denim bomber jacket & streetwear pants.',
+    cashPrice: 0,
+    goldPrice: 0,
+    swatchHex: '#2c353d',
+    accentHex: '#b45309',
+    hasPack: true,
+  },
+  desert_nomad: {
+    id: 'desert_nomad',
+    name: 'Desert Nomad',
+    desc: 'Breathable sand-tan field coat, boots & travel pack.',
+    cashPrice: 0,
+    goldPrice: 0,
+    swatchHex: '#9d8560',
+    accentHex: '#4a3d2b',
+    hasPack: true,
+  },
+  winter_parka: {
+    id: 'winter_parka',
+    name: 'Alpine Parka',
+    desc: 'Insulated navy snow coat, vest liner & beanie cap.',
+    cashPrice: 650,
+    goldPrice: 8,
+    swatchHex: '#2b4a69',
+    accentHex: '#dce6ee',
+    hasVest: true,
+    hasPack: true,
+  },
+  medic_vest: {
+    id: 'medic_vest',
+    name: 'Field Medic Vest',
+    desc: 'Rescue jacket with high-vis red-cross plate & med pack.',
+    cashPrice: 900,
+    goldPrice: 12,
+    swatchHex: '#37484f',
+    accentHex: '#dc2626',
+    hasVest: true,
+    hasPack: true,
+  },
+  army: {
+    id: 'army',
+    name: 'Army Tactical',
+    desc: 'Armored combat fatigues, plate carrier vest & helmet.',
+    cashPrice: 1500,
+    goldPrice: 20,
+    swatchHex: '#4b593c',
+    accentHex: '#28301f',
+    useSoldierMesh: true,
+    hasHelmet: true,
+    hasVest: true,
+    hasPack: true,
+  },
+};
+
+export const OUTFIT_LIST: OutfitCatalogEntry[] = [
+  OUTFIT_CATALOG.civilian,
+  OUTFIT_CATALOG.street_jacket,
+  OUTFIT_CATALOG.desert_nomad,
+  OUTFIT_CATALOG.winter_parka,
+  OUTFIT_CATALOG.medic_vest,
+  OUTFIT_CATALOG.army,
+];
+
+// Real-life proportioned car brands featuring Apex GT-R, City Cab, and Warlord X.
+export const CAR_BRANDS: CarBrandDef[] = [
+  {
+    id: 'apex_v8',
+    brand: 'Apex',
+    name: 'Apex GT-R',
+    category: 'Supercar',
+    colorHex: '#b91c1c',
+    accentHex: '#171717',
+    length: 4.56,
+    width: 1.96,
+    height: 1.24,
+    wheelRadius: 0.35,
+    topSpeedKmh: 268,
+    accelMul: 1.32,
+    gripMul: 1.24,
+    massKg: 1390,
+    cashPrice: 0,
+    goldPrice: 0,
+    currencyLabel: 'Owned · Featured',
+  },
+  {
+    id: 'kestrel_sedan',
+    brand: 'City Cab',
+    name: 'City Cab',
+    category: 'Sedan',
+    colorHex: '#eab308',
+    accentHex: '#18181b',
+    length: 4.68,
+    width: 1.86,
+    height: 1.44,
+    wheelRadius: 0.34,
+    topSpeedKmh: 180,
+    accelMul: 0.96,
+    gripMul: 1.12,
+    massKg: 1620,
+    cashPrice: 0,
+    currencyLabel: 'Owned · Taxi',
+  },
+  {
+    id: 'ironclad_4x4',
+    brand: 'Warlord',
+    name: 'Warlord X',
+    category: 'Tactical 4x4',
+    colorHex: '#1c1f24',
+    accentHex: '#3f3f46',
+    length: 4.78,
+    width: 2.04,
+    height: 1.86,
+    wheelRadius: 0.44,
+    topSpeedKmh: 200,
+    accelMul: 1.04,
+    gripMul: 1.32,
+    massKg: 2480,
+    cashPrice: 2400,
+    goldPrice: 20,
+    currencyLabel: '$2,400 / 20G',
+  },
+  {
+    id: 'valkyrie_gt',
+    brand: 'Valkyrie',
+    name: 'Valkyrie RS',
+    category: 'Coupe',
+    colorHex: '#2f3d4c',
+    accentHex: '#d97706',
+    length: 4.45,
+    width: 1.88,
+    height: 1.36,
+    wheelRadius: 0.35,
+    topSpeedKmh: 215,
+    accelMul: 1.0,
+    gripMul: 1.04,
+    massKg: 1420,
+    cashPrice: 0,
+    currencyLabel: 'Owned',
+  },
+  {
+    id: 'horizon_suv',
+    brand: 'Horizon',
+    name: 'Horizon X7',
+    category: 'SUV',
+    colorHex: '#37463d',
+    accentHex: '#a3a89d',
+    length: 4.82,
+    width: 1.98,
+    height: 1.76,
+    wheelRadius: 0.41,
+    topSpeedKmh: 185,
+    accelMul: 0.94,
+    gripMul: 1.18,
+    massKg: 2120,
+    cashPrice: 2800,
+    currencyLabel: '$2,800',
+  },
+  {
+    id: 'nordic_rally',
+    brand: 'Nordic',
+    name: 'Nordic Turbo',
+    category: 'Rally',
+    colorHex: '#234c6a',
+    accentHex: '#eab308',
+    length: 4.28,
+    width: 1.84,
+    height: 1.42,
+    wheelRadius: 0.36,
+    topSpeedKmh: 224,
+    accelMul: 1.14,
+    gripMul: 1.24,
+    massKg: 1320,
+    cashPrice: 3400,
+    goldPrice: 35,
+    currencyLabel: '$3,400 / 35G',
+  },
+];
+
+export const CAR_BRAND_MAP: Record<VehicleId, CarBrandDef> = Object.fromEntries(
+  CAR_BRANDS.map((c) => [c.id, c])
+) as Record<VehicleId, CarBrandDef>;
+
+export const SCOPE_CATALOG: Record<
+  ScopeId,
+  { id: ScopeId; name: string; zoomFov: number; cashPrice: number }
+> = {
+  iron: { id: 'iron', name: 'Iron Sight', zoomFov: 56, cashPrice: 0 },
+  red_dot: { id: 'red_dot', name: 'Red Dot 1.5x', zoomFov: 44, cashPrice: 250 },
+  acog_4x: { id: 'acog_4x', name: 'ACOG 4x', zoomFov: 28, cashPrice: 600 },
+  sniper_8x: { id: 'sniper_8x', name: 'Sniper 8x', zoomFov: 15, cashPrice: 950 },
+};
+
+// Real weapon names with strict loadout rule: max 2 primary guns + 1 pistol + accessories.
+export const WEAPON_CATALOG: Record<WeaponId, WeaponDef> = {
+  m4a1: {
+    id: 'm4a1',
+    name: 'M4A1 Carbine',
+    shortName: 'M4A1',
+    slot: 'primary',
+    damage: 28,
+    fireRateSec: 0.11,
+    magSize: 30,
+    reserveMax: 150,
+    range: 185,
+    cashPrice: 900,
+    defaultScope: 'iron',
+    compatibleScopes: ['iron', 'red_dot', 'acog_4x'],
+    spread: 0.012,
+  },
+  ak47: {
+    id: 'ak47',
+    name: 'AK-47',
+    shortName: 'AK-47',
+    slot: 'primary',
+    damage: 34,
+    fireRateSec: 0.14,
+    magSize: 30,
+    reserveMax: 120,
+    range: 165,
+    cashPrice: 1100,
+    defaultScope: 'iron',
+    compatibleScopes: ['iron', 'red_dot', 'acog_4x'],
+    spread: 0.018,
+  },
+  mp5: {
+    id: 'mp5',
+    name: 'MP5 SMG',
+    shortName: 'MP5',
+    slot: 'primary',
+    damage: 22,
+    fireRateSec: 0.085,
+    magSize: 32,
+    reserveMax: 160,
+    range: 115,
+    cashPrice: 700,
+    defaultScope: 'iron',
+    compatibleScopes: ['iron', 'red_dot'],
+    spread: 0.022,
+  },
+  benelli_m4: {
+    id: 'benelli_m4',
+    name: 'Benelli M4',
+    shortName: 'M4 SG',
+    slot: 'primary',
+    damage: 16,
+    fireRateSec: 0.55,
+    magSize: 7,
+    reserveMax: 35,
+    range: 55,
+    cashPrice: 1300,
+    defaultScope: 'iron',
+    compatibleScopes: ['iron', 'red_dot'],
+    spread: 0.055,
+    pellets: 6,
+  },
+  scar_h: {
+    id: 'scar_h',
+    name: 'SCAR-H',
+    shortName: 'SCAR-H',
+    slot: 'primary',
+    damage: 42,
+    fireRateSec: 0.18,
+    magSize: 20,
+    reserveMax: 100,
+    range: 210,
+    cashPrice: 1800,
+    goldPrice: 15,
+    defaultScope: 'red_dot',
+    compatibleScopes: ['iron', 'red_dot', 'acog_4x', 'sniper_8x'],
+    spread: 0.01,
+  },
+  awm: {
+    id: 'awm',
+    name: 'AWM Sniper',
+    shortName: 'AWM',
+    slot: 'primary',
+    damage: 98,
+    fireRateSec: 0.95,
+    magSize: 5,
+    reserveMax: 25,
+    range: 340,
+    cashPrice: 2400,
+    goldPrice: 22,
+    defaultScope: 'sniper_8x',
+    compatibleScopes: ['iron', 'acog_4x', 'sniper_8x'],
+    spread: 0.002,
+  },
+  glock17: {
+    id: 'glock17',
+    name: 'Glock 17',
+    shortName: 'G17',
+    slot: 'pistol',
+    damage: 21,
+    fireRateSec: 0.22,
+    magSize: 17,
+    reserveMax: 68,
+    range: 95,
+    cashPrice: 0,
+    defaultScope: 'iron',
+    compatibleScopes: ['iron', 'red_dot'],
+    spread: 0.018,
+  },
+  m9: {
+    id: 'm9',
+    name: 'M9 Beretta',
+    shortName: 'M9',
+    slot: 'pistol',
+    damage: 24,
+    fireRateSec: 0.24,
+    magSize: 15,
+    reserveMax: 60,
+    range: 105,
+    cashPrice: 400,
+    defaultScope: 'iron',
+    compatibleScopes: ['iron', 'red_dot'],
+    spread: 0.016,
+  },
+  deagle: {
+    id: 'deagle',
+    name: 'Desert Eagle .50',
+    shortName: 'DE .50',
+    slot: 'pistol',
+    damage: 52,
+    fireRateSec: 0.42,
+    magSize: 7,
+    reserveMax: 35,
+    range: 120,
+    cashPrice: 1250,
+    goldPrice: 12,
+    defaultScope: 'iron',
+    compatibleScopes: ['iron', 'red_dot'],
+    spread: 0.014,
+  },
+  knife: {
+    id: 'knife',
+    name: 'Tactical Knife',
+    shortName: 'Knife',
+    slot: 'knife',
+    damage: 65,
+    fireRateSec: 0.48,
+    magSize: 1,
+    reserveMax: 1,
+    range: 3.4,
+    cashPrice: 200,
+    defaultScope: 'iron',
+    compatibleScopes: ['iron'],
+    spread: 0,
+  },
+  grenade: {
+    id: 'grenade',
+    name: 'Frag Grenade',
+    shortName: 'Frag',
+    slot: 'grenade',
+    damage: 110,
+    fireRateSec: 0.85,
+    magSize: 1,
+    reserveMax: 6,
+    range: 34,
+    cashPrice: 180,
+    defaultScope: 'iron',
+    compatibleScopes: ['iron'],
+    spread: 0,
+  },
+};
+
+export const WEAPON_STORE_LIST: WeaponDef[] = [
+  WEAPON_CATALOG.m4a1,
+  WEAPON_CATALOG.ak47,
+  WEAPON_CATALOG.mp5,
+  WEAPON_CATALOG.benelli_m4,
+  WEAPON_CATALOG.scar_h,
+  WEAPON_CATALOG.awm,
+  WEAPON_CATALOG.m9,
+  WEAPON_CATALOG.deagle,
+  WEAPON_CATALOG.knife,
+  WEAPON_CATALOG.grenade,
+];
+
+export function createInitialWeaponLoadout(): PlayerLoadoutState {
+  return {
+    primarySlots: [
+      { id: 'm4a1', ammo: 30, reserve: 90, scope: 'iron' },
+      null,
+    ],
+    pistolSlot: { id: 'glock17', ammo: 17, reserve: 51, scope: 'iron' },
+    activeSlot: 'primary0',
+    ownedScopes: ['iron', 'red_dot'],
+    grenades: 2,
+    medkits: 2,
+    hasKnife: true,
+    armor: 50,
+  };
+}
+
+export const CHALLENGE_DEFINITIONS: Array<{
+  id: string;
+  title: string;
+  desc: string;
+  target: number;
+  rewardCash: number;
+  rewardGold: number;
+}> = [
+  {
+    id: 'defeat_raiders',
+    title: 'Clear Hostiles',
+    desc: 'Eliminate 3 raiders or hostile drivers',
+    target: 3,
+    rewardCash: 750,
+    rewardGold: 8,
+  },
+  {
+    id: 'pickup_gear',
+    title: 'Arm Up',
+    desc: 'Pick up 2 weapons, scopes, or armor items',
+    target: 2,
+    rewardCash: 450,
+    rewardGold: 5,
+  },
+  {
+    id: 'taxi_ride',
+    title: 'Street Transit',
+    desc: 'Ride, pay, or hijack a taxi',
+    target: 1,
+    rewardCash: 500,
+    rewardGold: 5,
+  },
+  {
+    id: 'sea_air',
+    title: 'Land, Sea & Air',
+    desc: 'Enter a boat, ship, aeroplane, or fighter jet',
+    target: 1,
+    rewardCash: 900,
+    rewardGold: 12,
+  },
+  {
+    id: 'heal_ally',
+    title: 'Squad Medic',
+    desc: 'Heal an injured teammate',
+    target: 1,
+    rewardCash: 600,
+    rewardGold: 8,
+  },
+];
+
+export function buildChallengeList(
+  saved: Record<string, { progress: number; claimed: boolean }>
+): ChallengeProgress[] {
+  return CHALLENGE_DEFINITIONS.map((def) => {
+    const cur = saved[def.id] ?? { progress: 0, claimed: false };
+    return {
+      ...def,
+      progress: Math.min(def.target, cur.progress),
+      claimed: cur.claimed,
+    };
+  });
+}
+
+export const WEATHER_OPTIONS: Array<{ id: WeatherId; label: string }> = [
+  { id: 'clear', label: 'Clear' },
+  { id: 'overcast', label: 'Overcast' },
+  { id: 'rain', label: 'Rain' },
+  { id: 'fog', label: 'Fog' },
+  { id: 'snow', label: 'Snow' },
+  { id: 'sandstorm', label: 'Dust' },
+];

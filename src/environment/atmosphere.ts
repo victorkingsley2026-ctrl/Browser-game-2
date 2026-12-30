@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 import type { ProceduralTextureSet } from '../assets/proceduralTextures';
-import type { MapAtmosphereConfig } from '../game/types';
+import type { MapAtmosphereConfig, WeatherId } from '../game/types';
+
+// Natural glare-free atmosphere system with zero particle effects.
+// Supports multiple weather conditions: clear, overcast, rain, fog, snow, sandstorm.
 
 export interface AtmosphereSystem {
   skyMesh: THREE.Mesh;
   stormGroup: THREE.Group;
   sunDirection: THREE.Vector3;
   sunColor: THREE.Color;
+  setWeather: (weather: WeatherId) => void;
   update: (
     elapsed: number,
     dayProgress: number,
@@ -19,30 +23,44 @@ export interface AtmosphereSystem {
   dispose: () => void;
 }
 
+const WEATHER_PRESETS: Record<
+  WeatherId,
+  { skyMul: number; fogMul: number; fogTint: string; sunMul: number; overcast: number }
+> = {
+  clear: { skyMul: 1.0, fogMul: 0.72, fogTint: '#d6dde4', sunMul: 1.0, overcast: 0.0 },
+  overcast: { skyMul: 0.8, fogMul: 1.25, fogTint: '#b4bcc4', sunMul: 0.65, overcast: 0.55 },
+  rain: { skyMul: 0.68, fogMul: 1.75, fogTint: '#7f8b96', sunMul: 0.45, overcast: 0.78 },
+  fog: { skyMul: 0.84, fogMul: 2.65, fogTint: '#cbd2d6', sunMul: 0.5, overcast: 0.68 },
+  snow: { skyMul: 0.9, fogMul: 1.9, fogTint: '#dce4ea', sunMul: 0.62, overcast: 0.65 },
+  sandstorm: { skyMul: 0.76, fogMul: 2.45, fogTint: '#c4ab8a', sunMul: 0.58, overcast: 0.72 },
+};
+
 export function createAtmosphere(
   textures: ProceduralTextureSet,
   config?: MapAtmosphereConfig,
   initialStormZ = 285
 ): AtmosphereSystem {
-  const sunDirection = new THREE.Vector3(-0.56, 0.56, -0.61).normalize();
-  const sunColor = new THREE.Color(config?.sunDay ?? '#fff4e0');
+  const sunDirection = new THREE.Vector3(-0.62, 0.48, -0.62).normalize();
+  const sunColor = new THREE.Color(config?.sunDay ?? '#f2efe6');
 
-  const dayZenith = new THREE.Color(config?.zenithDay ?? '#2765a8');
-  const dayMid = new THREE.Color(config?.midSkyDay ?? '#6ea4d8');
-  const dayHorizon = new THREE.Color(config?.horizonDay ?? '#dce6ef');
+  const dayZenith = new THREE.Color(config?.zenithDay ?? '#2e66a0');
+  const dayMid = new THREE.Color(config?.midSkyDay ?? '#6f9ec9');
+  const dayHorizon = new THREE.Color(config?.horizonDay ?? '#cfd9e3');
 
-  const goldZenith = new THREE.Color(config?.zenithGold ?? '#305482');
-  const goldMid = new THREE.Color(config?.midSkyGold ?? '#8c96ab');
-  const goldHorizon = new THREE.Color(config?.horizonGold ?? '#e6c9a2');
+  const goldZenith = new THREE.Color(config?.zenithGold ?? '#35547a');
+  const goldMid = new THREE.Color(config?.midSkyGold ?? '#7c8a9e');
+  const goldHorizon = new THREE.Color(config?.horizonGold ?? '#d8c3a5');
 
-  const dayFog = new THREE.Color(config?.fogDay ?? '#d7d2c8');
-  const goldFog = new THREE.Color(config?.fogGold ?? '#d8c4a6');
-  const stormFog = new THREE.Color(config?.fogStorm ?? '#9c8468');
+  const dayFog = new THREE.Color(config?.fogDay ?? '#d4d8dc');
+  const goldFog = new THREE.Color(config?.fogGold ?? '#cfc2b0');
+  const stormFog = new THREE.Color(config?.fogStorm ?? '#9c8a72');
 
-  const daySunCol = new THREE.Color(config?.sunDay ?? '#fff6e8');
-  const goldSunCol = new THREE.Color(config?.sunGold ?? '#ffda9e');
-  const wallTint = new THREE.Color(config?.stormWallColor ?? '#9c805e');
-  const fogScale = config?.fogDensityScale ?? 1.0;
+  const daySunCol = new THREE.Color(config?.sunDay ?? '#f2efe6');
+  const goldSunCol = new THREE.Color(config?.sunGold ?? '#e6cfa8');
+  const wallTint = new THREE.Color(config?.stormWallColor ?? '#9e896c');
+  const fogScale = config?.fogDensityScale ?? 0.9;
+
+  let activeWeather: WeatherId = 'clear';
 
   const skyGeo = new THREE.SphereGeometry(940, 32, 22);
   const skyMat = new THREE.ShaderMaterial({
@@ -56,6 +74,7 @@ export function createAtmosphere(
       uHorizonColor: { value: dayHorizon.clone() },
       uSunColor: { value: daySunCol.clone() },
       uStormMix: { value: 0.0 },
+      uOvercast: { value: 0.0 },
     },
     vertexShader: `
       varying vec3 vWorldDir;
@@ -73,6 +92,7 @@ export function createAtmosphere(
       uniform vec3 uHorizonColor;
       uniform vec3 uSunColor;
       uniform float uStormMix;
+      uniform float uOvercast;
       varying vec3 vWorldDir;
 
       float hash(vec2 p) {
@@ -105,35 +125,34 @@ export function createAtmosphere(
         vec3 dir = normalize(vWorldDir);
         float h = clamp(dir.y, 0.0, 1.0);
 
-        // Crisp natural blue daytime desert sky gradient
-        vec3 sky = mix(uHorizonColor, uMidSkyColor, smoothstep(0.0, 0.24, h));
+        vec3 sky = mix(uHorizonColor, uMidSkyColor, smoothstep(0.0, 0.26, h));
         sky = mix(sky, uZenithColor, smoothstep(0.22, 0.85, h));
 
-        // Soft solar halo (subtle, zero artificial bloom blowout)
+        // Controlled natural sun disc (no harsh glow or bloom blowout)
         float sunAmt = max(dot(dir, uSunDir), 0.0);
-        sky += uSunColor * pow(sunAmt, 12.0) * 0.16;
-        sky += uSunColor * pow(sunAmt, 120.0) * 0.55;
-        sky += vec3(1.0, 0.98, 0.92) * smoothstep(0.9985, 0.9995, sunAmt) * 1.1;
+        float sunVisibility = 1.0 - uOvercast * 0.78;
+        sky += uSunColor * pow(sunAmt, 18.0) * 0.08 * sunVisibility;
+        sky += uSunColor * pow(sunAmt, 180.0) * 0.28 * sunVisibility;
+        sky += vec3(0.95, 0.94, 0.90) * smoothstep(0.9990, 0.9997, sunAmt) * 0.45 * sunVisibility;
 
-        // Realistic sunlit desert cumulus & high cirrus cloud layers
+        // Soft natural cloud layers
         if (dir.y > 0.03) {
-          vec2 uv = dir.xz / (dir.y + 0.22) * 1.15 + vec2(uTime * 0.006, uTime * 0.003);
+          vec2 uv = dir.xz / (dir.y + 0.24) * 1.12 + vec2(uTime * 0.005, uTime * 0.0025);
           float c1 = fbm(uv);
-          float c2 = fbm(uv * 2.2 - vec2(uTime * 0.004, 0.0));
-          float density = smoothstep(0.50, 0.78, c1 * 0.72 + c2 * 0.28);
-          float horizonFade = smoothstep(0.04, 0.24, dir.y);
-          vec3 cloudShadow = mix(vec3(0.66, 0.72, 0.80), uHorizonColor * 0.85, 0.35);
-          vec3 cloudLit = vec3(0.99, 0.98, 0.96);
-          float litAmt = smoothstep(0.45, 0.82, c1) * 0.55 + pow(sunAmt, 2.0) * 0.35 + 0.2;
+          float c2 = fbm(uv * 2.15 - vec2(uTime * 0.003, 0.0));
+          float threshold = mix(0.50, 0.28, uOvercast);
+          float density = smoothstep(threshold, threshold + 0.28, c1 * 0.72 + c2 * 0.28);
+          float horizonFade = smoothstep(0.04, 0.22, dir.y);
+          vec3 cloudShadow = mix(vec3(0.42, 0.46, 0.50), uHorizonColor * 0.68, 0.4);
+          vec3 cloudLit = mix(vec3(0.84, 0.84, 0.82), vec3(0.68, 0.71, 0.74), uOvercast);
+          float litAmt = smoothstep(0.42, 0.82, c1) * 0.5 + 0.25;
           vec3 cloudColor = mix(cloudShadow, cloudLit, clamp(litAmt, 0.0, 1.0));
-          sky = mix(sky, cloudColor, density * horizonFade * 0.68);
+          sky = mix(sky, cloudColor, density * horizonFade * mix(0.68, 0.9, uOvercast));
         }
 
-        // Only darken slightly near the southern horizon as the real dust storm approaches
-        float southFactor = smoothstep(0.35, 0.95, dir.z) * (1.0 - smoothstep(0.0, 0.3, h));
-        vec3 dustTint = vec3(0.62, 0.52, 0.41);
-        sky = mix(sky, dustTint, southFactor * 0.28 + uStormMix * 0.52);
-
+        // Mute sky gently when storm/overcast increases
+        vec3 stormTint = mix(vec3(0.55, 0.52, 0.48), uHorizonColor * 0.78, 0.35);
+        sky = mix(sky, stormTint, uStormMix * 0.45);
         gl_FragColor = vec4(sky, 1.0);
       }
     `,
@@ -142,174 +161,120 @@ export function createAtmosphere(
   const skyMesh = new THREE.Mesh(skyGeo, skyMat);
   skyMesh.frustumCulled = false;
 
-  // Natural dusty tan-khaki sandstorm wall (not red!)
+  // Subtle horizon weather front wall (NO floating dust/particle points!)
   const stormGroup = new THREE.Group();
   stormGroup.position.set(0, 0, initialStormZ);
 
   const stormTexMain = textures.stormWall;
-  const stormTexSecond = textures.stormWall.clone();
-  stormTexSecond.needsUpdate = true;
-  stormTexSecond.offset.set(0.35, 0);
-
   const wallMatA = new THREE.MeshBasicMaterial({
     map: stormTexMain,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.52,
     depthWrite: false,
     side: THREE.DoubleSide,
-    color: new THREE.Color('#c2a582'),
+    color: wallTint.clone(),
     fog: true,
   });
-
-  const wallMatB = new THREE.MeshBasicMaterial({
-    map: stormTexSecond,
-    transparent: true,
-    opacity: 0.66,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    color: new THREE.Color('#9c8264'),
-    fog: true,
-  });
-
   const curveGeoA = new THREE.CylinderGeometry(
     470,
     490,
-    170,
-    32,
-    1,
-    true,
-    -Math.PI * 0.44,
-    Math.PI * 0.88
-  );
-  const wallA = new THREE.Mesh(curveGeoA, wallMatA);
-  wallA.position.set(0, 70, -464);
-  stormGroup.add(wallA);
-
-  const curveGeoB = new THREE.CylinderGeometry(
-    435,
-    460,
-    140,
+    130,
     28,
     1,
     true,
     -Math.PI * 0.44,
     Math.PI * 0.88
   );
-  const wallB = new THREE.Mesh(curveGeoB, wallMatB);
-  wallB.position.set(0, 54, -432);
-  stormGroup.add(wallB);
-
-  const surgeGeo = new THREE.PlaneGeometry(980, 70, 1, 1);
-  const surgeMat = new THREE.MeshBasicMaterial({
-    map: stormTexMain,
-    transparent: true,
-    opacity: 0.72,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    color: new THREE.Color('#b69874'),
-    fog: true,
-  });
-  const surgeMesh = new THREE.Mesh(surgeGeo, surgeMat);
-  surgeMesh.position.set(0, 24, 6);
-  stormGroup.add(surgeMesh);
-
-  // Volumetric swirling sandstorm vortex dust particles
-  const VORTEX_COUNT = 240;
-  const vortexPositions = new Float32Array(VORTEX_COUNT * 3);
-  const vortexSeeds = new Float32Array(VORTEX_COUNT * 3); // x: radius, y: baseHeight, z: phase
-  for (let i = 0; i < VORTEX_COUNT; i++) {
-    const spreadX = (Math.random() - 0.5) * 460;
-    const baseY = 2 + Math.random() * 64;
-    const spreadZ = -18 + Math.random() * 44;
-    vortexPositions[i * 3] = spreadX;
-    vortexPositions[i * 3 + 1] = baseY;
-    vortexPositions[i * 3 + 2] = spreadZ;
-    vortexSeeds[i * 3] = spreadX;
-    vortexSeeds[i * 3 + 1] = baseY;
-    vortexSeeds[i * 3 + 2] = Math.random() * Math.PI * 2;
-  }
-  const vortexGeo = new THREE.BufferGeometry();
-  vortexGeo.setAttribute('position', new THREE.BufferAttribute(vortexPositions, 3));
-  const vortexMat = new THREE.PointsMaterial({
-    map: textures.dustPuff,
-    color: wallTint.clone().lerp(new THREE.Color('#d2b48c'), 0.45),
-    size: 16,
-    transparent: true,
-    opacity: 0.34,
-    depthWrite: false,
-    sizeAttenuation: true,
-    fog: true,
-  });
-  const stormVortex = new THREE.Points(vortexGeo, vortexMat);
-  stormVortex.frustumCulled = false;
-  stormGroup.add(stormVortex);
-
-  stormGroup.position.z = initialStormZ;
-  surgeMat.color.copy(wallTint).multiplyScalar(1.12);
+  const wallA = new THREE.Mesh(curveGeoA, wallMatA);
+  wallA.position.set(0, 56, -464);
+  stormGroup.add(wallA);
 
   const _tmpFog = new THREE.Color();
+  const _weatherFogCol = new THREE.Color();
+  const _tmpZen = new THREE.Color();
+  const _tmpMid = new THREE.Color();
+  const _tmpHor = new THREE.Color();
 
   return {
     skyMesh,
     stormGroup,
     sunDirection,
     sunColor,
+    setWeather(weather) {
+      activeWeather = weather;
+    },
     update(elapsed, dayProgress, stormZ, stormProximity, baseFogDensity, fog, sunLight) {
-      const gMix = THREE.MathUtils.clamp(dayProgress * 0.72, 0, 0.78);
+      const wp = WEATHER_PRESETS[activeWeather];
+      // dayProgress wraps 0..1 smoothly: 0.0 = morning/day, 0.45 = sunset, 0.7 = night, 0.95 = dawn
+      const cyc = ((dayProgress % 1) + 1) % 1;
+      const sunAngle = cyc * Math.PI * 2;
+      const elev = Math.sin(sunAngle + 0.55); // +1 noon -> 0 sunset -> -1 midnight
+      const dayFactor = THREE.MathUtils.clamp((elev + 0.12) / 0.55, 0, 1);
+      const sunsetFactor = THREE.MathUtils.clamp(1 - Math.abs(elev - 0.06) / 0.34, 0, 1);
+      const nightFactor = THREE.MathUtils.clamp((-elev - 0.05) / 0.4, 0, 1);
+
       sunDirection
-        .set(-0.56 - gMix * 0.14, THREE.MathUtils.lerp(0.56, 0.28, gMix), -0.61)
+        .set(Math.cos(sunAngle + 0.55) * 0.82, Math.max(-0.25, elev * 0.82), -0.58)
         .normalize();
       skyMat.uniforms.uSunDir.value.copy(sunDirection);
       skyMat.uniforms.uTime.value = elapsed;
+      skyMat.uniforms.uOvercast.value = THREE.MathUtils.lerp(
+        skyMat.uniforms.uOvercast.value,
+        wp.overcast,
+        0.04
+      );
 
-      skyMat.uniforms.uZenithColor.value.copy(dayZenith).lerp(goldZenith, gMix);
-      skyMat.uniforms.uMidSkyColor.value.copy(dayMid).lerp(goldMid, gMix);
-      skyMat.uniforms.uHorizonColor.value.copy(dayHorizon).lerp(goldHorizon, gMix);
-      sunColor.copy(daySunCol).lerp(goldSunCol, gMix);
+      _weatherFogCol.set(wp.fogTint);
+      const nightZen = new THREE.Color('#091322');
+      const nightMid = new THREE.Color('#132238');
+      const nightHor = new THREE.Color('#202d3e');
+
+      _tmpZen
+        .copy(dayZenith)
+        .lerp(goldZenith, sunsetFactor * 0.85)
+        .lerp(nightZen, nightFactor * 0.9)
+        .lerp(_weatherFogCol, wp.overcast * 0.42 * dayFactor);
+      _tmpMid
+        .copy(dayMid)
+        .lerp(goldMid, sunsetFactor * 0.85)
+        .lerp(nightMid, nightFactor * 0.9)
+        .lerp(_weatherFogCol, wp.overcast * 0.48 * dayFactor);
+      _tmpHor
+        .copy(dayHorizon)
+        .lerp(goldHorizon, sunsetFactor * 0.9)
+        .lerp(nightHor, nightFactor * 0.85)
+        .lerp(_weatherFogCol, wp.overcast * 0.52 * dayFactor);
+
+      skyMat.uniforms.uZenithColor.value.copy(_tmpZen).multiplyScalar(wp.skyMul);
+      skyMat.uniforms.uMidSkyColor.value.copy(_tmpMid).multiplyScalar(wp.skyMul);
+      skyMat.uniforms.uHorizonColor.value.copy(_tmpHor).multiplyScalar(wp.skyMul);
+
+      sunColor.copy(daySunCol).lerp(goldSunCol, sunsetFactor * 0.92).lerp(new THREE.Color('#8da9cf'), nightFactor * 0.8);
       skyMat.uniforms.uSunColor.value.copy(sunColor);
       sunLight.color.copy(sunColor);
+      sunLight.intensity = THREE.MathUtils.lerp(0.32, 1.85, dayFactor) * wp.sunMul;
 
       stormGroup.position.z = stormZ;
-      stormTexMain.offset.x = (elapsed * 0.036) % 1;
-      stormTexSecond.offset.x = (0.35 - elapsed * 0.06) % 1;
-      surgeMesh.position.y = 22 + Math.sin(elapsed * 1.4) * 3.2;
+      stormGroup.visible = activeWeather === 'sandstorm' || stormProximity > 0.25;
+      stormTexMain.offset.x = (elapsed * 0.024) % 1;
 
       const sMix = THREE.MathUtils.clamp(stormProximity, 0, 1);
-      skyMat.uniforms.uStormMix.value = sMix;
+      skyMat.uniforms.uStormMix.value = Math.max(sMix, activeWeather === 'sandstorm' ? 0.55 : 0);
 
-      // Animate swirling volumetric dust vortex across storm front
-      const attr = vortexGeo.getAttribute('position') as THREE.BufferAttribute;
-      const arr = attr.array as Float32Array;
-      const swirlSpeed = 0.85 + sMix * 1.35;
-      for (let i = 0; i < VORTEX_COUNT; i++) {
-        const bx = vortexSeeds[i * 3];
-        const by = vortexSeeds[i * 3 + 1];
-        const ph = vortexSeeds[i * 3 + 2];
-        const t = elapsed * swirlSpeed + ph;
-        arr[i * 3] = bx + Math.sin(t * 0.9) * 18 + Math.cos(t * 0.35) * 14;
-        arr[i * 3 + 1] = by + Math.sin(t * 1.45) * 8;
-        arr[i * 3 + 2] = Math.cos(t * 0.72) * 16 + Math.sin(t * 0.3) * 12;
-      }
-      attr.needsUpdate = true;
-      vortexMat.opacity = 0.28 + sMix * 0.42;
-      vortexMat.size = 15 + sMix * 12;
-
-      _tmpFog.copy(dayFog).lerp(goldFog, gMix).lerp(stormFog, sMix * 0.85);
+      _tmpFog
+        .copy(dayFog)
+        .lerp(goldFog, sunsetFactor * 0.78)
+        .lerp(nightHor, nightFactor * 0.82)
+        .lerp(_weatherFogCol, wp.overcast * 0.68 * dayFactor)
+        .lerp(stormFog, sMix * 0.68);
       fog.color.copy(_tmpFog);
-      fog.density = baseFogDensity * fogScale + sMix * 0.0085;
+      fog.density = baseFogDensity * fogScale * wp.fogMul + sMix * 0.0055;
     },
     dispose() {
       skyGeo.dispose();
       skyMat.dispose();
       curveGeoA.dispose();
-      curveGeoB.dispose();
-      surgeGeo.dispose();
       wallMatA.dispose();
-      wallMatB.dispose();
-      surgeMat.dispose();
-      stormTexSecond.dispose();
-      vortexGeo.dispose();
-      vortexMat.dispose();
     },
   };
 }

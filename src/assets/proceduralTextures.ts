@@ -22,6 +22,20 @@ export interface ProceduralTextureSet {
   contactShadow: THREE.CanvasTexture;
   tireTrack: THREE.CanvasTexture;
   stormWall: THREE.CanvasTexture;
+  cityGlassAlbedo: THREE.CanvasTexture;
+  cityGlassNormal: THREE.CanvasTexture;
+  cityGlassRoughness: THREE.CanvasTexture;
+  brickFacadeAlbedo: THREE.CanvasTexture;
+  brickFacadeNormal: THREE.CanvasTexture;
+  cottageWallAlbedo: THREE.CanvasTexture;
+  roofTileAlbedo: THREE.CanvasTexture;
+  roofTileNormal: THREE.CanvasTexture;
+  woodPlankAlbedo: THREE.CanvasTexture;
+  fabricNormal: THREE.CanvasTexture;
+  fabricAlbedo: THREE.CanvasTexture;
+  tireNormal: THREE.CanvasTexture;
+  waterNormal: THREE.CanvasTexture;
+  metalRoughness: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -549,6 +563,298 @@ function createStormWallTexture(): THREE.CanvasTexture {
   return finalizeTexture(c, { srgb: true, repeatX: 2, repeatY: 1 });
 }
 
+function createCityGlassFacade(size: number, maxAniso: number) {
+  const s = Math.min(512, Math.max(256, size));
+  const [cA, ctxA] = makeCanvas(s, s);
+  const [cR, ctxR] = makeCanvas(s, s);
+  const hf = new Float32Array(s * s);
+  hf.fill(0.8);
+
+  // Dark anodized aluminum frame mullions
+  ctxA.fillStyle = '#333b44';
+  ctxA.fillRect(0, 0, s, s);
+  ctxR.fillStyle = 'rgb(165,165,165)';
+  ctxR.fillRect(0, 0, s, s);
+
+  const cols = 4;
+  const rows = 4;
+  const cw = s / cols;
+  const rh = s / rows;
+
+  for (let r = 0; r < rows; r++) {
+    // Subtle spandrel band between floors
+    ctxA.fillStyle = '#47515c';
+    ctxA.fillRect(0, r * rh, s, rh * 0.22);
+    ctxR.fillStyle = 'rgb(190,190,190)';
+    ctxR.fillRect(0, r * rh, s, rh * 0.22);
+
+    for (let c = 0; c < cols; c++) {
+      const gx = Math.round(c * cw + 4);
+      const gy = Math.round(r * rh + rh * 0.25);
+      const gw = Math.round(cw - 8);
+      const gh = Math.round(rh * 0.7);
+      const tone = Math.random();
+      const grad = ctxA.createLinearGradient(gx, gy, gx + gw, gy + gh);
+      if (tone > 0.74) {
+        // Warm interior blinds / subtle daytime room depth
+        grad.addColorStop(0, '#4f6270');
+        grad.addColorStop(0.55, '#6e7b80');
+        grad.addColorStop(1, '#364450');
+      } else if (tone > 0.35) {
+        grad.addColorStop(0, '#3a5870');
+        grad.addColorStop(0.5, '#273c4f');
+        grad.addColorStop(1, '#1d2d3b');
+      } else {
+        grad.addColorStop(0, '#49667d');
+        grad.addColorStop(0.6, '#2f4556');
+        grad.addColorStop(1, '#20303d');
+      }
+      ctxA.fillStyle = grad;
+      ctxA.fillRect(gx, gy, gw, gh);
+
+      // Subtle horizontal curtain / interior floor slab shadow
+      ctxA.fillStyle = 'rgba(15,22,28,0.28)';
+      ctxA.fillRect(gx, gy, gw, Math.round(gh * (0.14 + Math.random() * 0.22)));
+
+      // Glass is smooth (low roughness)
+      ctxR.fillStyle = 'rgb(28,28,28)';
+      ctxR.fillRect(gx, gy, gw, gh);
+
+      // Recessed glass in normal map
+      for (let yy = gy; yy < gy + gh && yy < s; yy++) {
+        for (let xx = gx; xx < gx + gw && xx < s; xx++) {
+          hf[yy * s + xx] = 0.22;
+        }
+      }
+    }
+  }
+  const cN = heightToNormalCanvas(hf, s, s, 3.0);
+  return {
+    albedo: finalizeTexture(cA, { srgb: true, repeatX: 1, repeatY: 1, maxAnisotropy: maxAniso }),
+    normal: finalizeTexture(cN, { srgb: false, repeatX: 1, repeatY: 1, maxAnisotropy: maxAniso }),
+    roughness: finalizeTexture(cR, { srgb: false, repeatX: 1, repeatY: 1, maxAnisotropy: maxAniso }),
+  };
+}
+
+function createBrickFacade(size: number, maxAniso: number) {
+  const s = Math.min(512, Math.max(256, size));
+  const [cA, ctxA] = makeCanvas(s, s);
+  const hf = new Float32Array(s * s);
+  hf.fill(0.42);
+
+  // Mortar background
+  ctxA.fillStyle = '#9c9286';
+  ctxA.fillRect(0, 0, s, s);
+
+  const brickH = Math.max(8, Math.round(s / 32));
+  const brickW = brickH * 2;
+  for (let y = 0; y < s; y += brickH) {
+    const row = Math.floor(y / brickH);
+    const offset = row % 2 === 0 ? 0 : Math.floor(brickW / 2);
+    for (let x = -brickW; x < s + brickW; x += brickW) {
+      const shade = Math.random();
+      const r = Math.round(118 + shade * 38);
+      const g = Math.round(80 + shade * 24);
+      const b = Math.round(66 + shade * 18);
+      ctxA.fillStyle = `rgb(${r},${g},${b})`;
+      const bx = x + offset + 1;
+      const by = y + 1;
+      const bw = brickW - 2;
+      const bh = brickH - 2;
+      ctxA.fillRect(bx, by, bw, bh);
+      for (let yy = Math.max(0, by); yy < Math.min(s, by + bh); yy++) {
+        for (let xx = Math.max(0, bx); xx < Math.min(s, bx + bw); xx++) {
+          hf[yy * s + xx] = 0.72 + (shade - 0.5) * 0.14;
+        }
+      }
+    }
+  }
+
+  // Subtle grime & weathering streak from top
+  const grime = ctxA.createLinearGradient(0, 0, 0, s);
+  grime.addColorStop(0, 'rgba(38,30,24,0.28)');
+  grime.addColorStop(0.25, 'rgba(38,30,24,0.04)');
+  grime.addColorStop(0.85, 'rgba(42,36,28,0.08)');
+  grime.addColorStop(1, 'rgba(42,36,28,0.34)');
+  ctxA.fillStyle = grime;
+  ctxA.fillRect(0, 0, s, s);
+
+  const cN = heightToNormalCanvas(hf, s, s, 3.2);
+  return {
+    albedo: finalizeTexture(cA, { srgb: true, repeatX: 2, repeatY: 2, maxAnisotropy: maxAniso }),
+    normal: finalizeTexture(cN, { srgb: false, repeatX: 2, repeatY: 2, maxAnisotropy: maxAniso }),
+  };
+}
+
+function createCottageWallTexture(maxAniso: number): THREE.CanvasTexture {
+  const s = 256;
+  const [c, ctx] = makeCanvas(s, s);
+  ctx.fillStyle = '#d3cbbd';
+  ctx.fillRect(0, 0, s, s);
+  // Subtle plaster troweling grain
+  for (let i = 0; i < 4200; i++) {
+    const v = 185 + Math.round((Math.random() - 0.5) * 34);
+    ctx.fillStyle = `rgba(${v},${v - 5},${v - 14},0.28)`;
+    ctx.fillRect(Math.random() * s, Math.random() * s, 4, 2);
+  }
+  // Stone base plinth at bottom
+  ctx.fillStyle = '#756f66';
+  ctx.fillRect(0, s * 0.78, s, s * 0.22);
+  for (let y = Math.round(s * 0.78); y < s; y += 14) {
+    for (let x = 0; x < s; x += 26) {
+      const sh = 95 + Math.round(Math.random() * 42);
+      ctx.fillStyle = `rgb(${sh},${sh - 4},${sh - 10})`;
+      ctx.fillRect(x + 2, y + 2, 22, 10);
+    }
+  }
+  return finalizeTexture(c, { srgb: true, repeatX: 1, repeatY: 1, maxAnisotropy: maxAniso });
+}
+
+function createRoofTileTextures(maxAniso: number) {
+  const s = 256;
+  const [cA, ctxA] = makeCanvas(s, s);
+  const hf = new Float32Array(s * s);
+  ctxA.fillStyle = '#5c3123';
+  ctxA.fillRect(0, 0, s, s);
+
+  const rw = 24;
+  const rh = 18;
+  for (let y = 0; y < s; y += rh) {
+    const off = (Math.floor(y / rh) % 2) * (rw / 2);
+    for (let x = -rw; x < s + rw; x += rw) {
+      const shade = Math.random();
+      const grad = ctxA.createLinearGradient(x + off, y, x + off, y + rh);
+      grad.addColorStop(0, `rgb(${112 + shade * 24},${58 + shade * 14},${42 + shade * 10})`);
+      grad.addColorStop(0.75, `rgb(${84 + shade * 18},${42 + shade * 10},${30 + shade * 8})`);
+      grad.addColorStop(1, '#2f1912');
+      ctxA.fillStyle = grad;
+      ctxA.fillRect(x + off + 1, y + 1, rw - 2, rh - 1);
+      for (let yy = y; yy < Math.min(s, y + rh); yy++) {
+        const t = (yy - y) / rh;
+        for (let xx = Math.max(0, x + off); xx < Math.min(s, x + off + rw); xx++) {
+          hf[yy * s + xx] = 0.25 + t * 0.65;
+        }
+      }
+    }
+  }
+  const cN = heightToNormalCanvas(hf, s, s, 3.6);
+  return {
+    albedo: finalizeTexture(cA, { srgb: true, repeatX: 3, repeatY: 2, maxAnisotropy: maxAniso }),
+    normal: finalizeTexture(cN, { srgb: false, repeatX: 3, repeatY: 2, maxAnisotropy: maxAniso }),
+  };
+}
+
+function createWoodPlankTexture(maxAniso: number): THREE.CanvasTexture {
+  const s = 256;
+  const [c, ctx] = makeCanvas(s, s);
+  ctx.fillStyle = '#5c4632';
+  ctx.fillRect(0, 0, s, s);
+  for (let y = 0; y < s; y += 22) {
+    const shade = Math.random();
+    ctx.fillStyle = `rgb(${88 + shade * 26},${66 + shade * 18},${48 + shade * 14})`;
+    ctx.fillRect(0, y + 1, s, 20);
+    ctx.fillStyle = 'rgba(32,20,12,0.28)';
+    for (let g = 0; g < 18; g++) {
+      ctx.fillRect(0, y + 2 + Math.random() * 16, s, 1);
+    }
+    ctx.fillStyle = '#291c12';
+    ctx.fillRect(0, y, s, 1.5);
+  }
+  return finalizeTexture(c, { srgb: true, repeatX: 2, repeatY: 2, maxAnisotropy: maxAniso });
+}
+
+function createFabricTextures(maxAniso: number) {
+  const s = 256;
+  const [cA, ctxA] = makeCanvas(s, s);
+  const hf = new Float32Array(s * s);
+  const imgA = ctxA.createImageData(s, s);
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      const warp = Math.sin((x / s) * Math.PI * 64) * 0.5 + 0.5;
+      const weft = Math.sin((y / s) * Math.PI * 64) * 0.5 + 0.5;
+      const over = ((x >> 2) + (y >> 2)) & 1 ? warp : weft;
+      const grain = valueNoiseTile(x / s, y / s, 16) * 0.2;
+      const h = 0.25 + over * 0.55 + grain;
+      hf[y * s + x] = h;
+      const shade = Math.round(212 + (h - 0.55) * 44);
+      const idx = (y * s + x) * 4;
+      imgA.data[idx] = shade;
+      imgA.data[idx + 1] = shade;
+      imgA.data[idx + 2] = shade;
+      imgA.data[idx + 3] = 255;
+    }
+  }
+  ctxA.putImageData(imgA, 0, 0);
+  const cN = heightToNormalCanvas(hf, s, s, 2.2);
+  return {
+    albedo: finalizeTexture(cA, { srgb: true, repeatX: 3, repeatY: 3, maxAnisotropy: maxAniso }),
+    normal: finalizeTexture(cN, { srgb: false, repeatX: 3, repeatY: 3, maxAnisotropy: maxAniso }),
+  };
+}
+
+function createTireNormalTexture(maxAniso: number): THREE.CanvasTexture {
+  const w = 128;
+  const h = 256;
+  const hf = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = Math.floor(y / 16);
+    const localY = y % 16;
+    for (let x = 0; x < w; x++) {
+      const inGroove =
+        (x > 38 && x < 46) ||
+        (x > 82 && x < 90) ||
+        localY < 3 ||
+        (localY > 13 && (row % 2 === 0 ? x < 46 || x > 82 : x >= 46 && x <= 82));
+      hf[y * w + x] = inGroove ? 0.12 : 0.88;
+    }
+  }
+  const cN = heightToNormalCanvas(hf, w, h, 3.8);
+  return finalizeTexture(cN, { srgb: false, repeatX: 1, repeatY: 4, maxAnisotropy: maxAniso });
+}
+
+function createWaterNormalTexture(maxAniso: number): THREE.CanvasTexture {
+  const s = 256;
+  const hf = new Float32Array(s * s);
+  for (let y = 0; y < s; y++) {
+    const v = y / s;
+    const vr = v * Math.PI * 2;
+    for (let x = 0; x < s; x++) {
+      const u = x / s;
+      const ur = u * Math.PI * 2;
+      const w1 = Math.sin(ur * 3 + vr * 2) * 0.3;
+      const w2 = Math.cos(ur * 5 - vr * 4) * 0.22;
+      const w3 = Math.sin(ur * 9 + vr * 7) * 0.14;
+      const n1 = valueNoiseTile(u, v, 8) * 0.25;
+      const n2 = valueNoiseTile(u, v, 16) * 0.14;
+      hf[y * s + x] = 0.5 + (w1 + w2 + w3) * 0.45 + n1 + n2;
+    }
+  }
+  const cN = heightToNormalCanvas(hf, s, s, 2.8);
+  return finalizeTexture(cN, { srgb: false, repeatX: 18, repeatY: 24, maxAnisotropy: maxAniso });
+}
+
+function createMetalRoughnessTexture(maxAniso: number): THREE.CanvasTexture {
+  const s = 256;
+  const [c, ctx] = makeCanvas(s, s);
+  const img = ctx.createImageData(s, s);
+  for (let y = 0; y < s; y++) {
+    const v = y / s;
+    for (let x = 0; x < s; x++) {
+      const u = x / s;
+      const streak = valueNoiseTile(u, v * 0.18, 24);
+      const grime = valueNoiseTile(u, v, 8);
+      const val = Math.round(THREE.MathUtils.clamp(75 + streak * 55 + grime * 48, 40, 210));
+      const idx = (y * s + x) * 4;
+      img.data[idx] = val;
+      img.data[idx + 1] = val;
+      img.data[idx + 2] = val;
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return finalizeTexture(c, { srgb: false, repeatX: 2, repeatY: 2, maxAnisotropy: maxAniso });
+}
+
 export function createProceduralTextures(
   size: number,
   maxAnisotropy: number
@@ -568,6 +874,15 @@ export function createProceduralTextures(
   const contactShadow = createContactShadowTexture();
   const tireTrack = createTireTrackTexture();
   const stormWall = createStormWallTexture();
+  const cityGlass = createCityGlassFacade(size, maxAnisotropy);
+  const brickFacade = createBrickFacade(size, maxAnisotropy);
+  const cottageWallAlbedo = createCottageWallTexture(maxAnisotropy);
+  const roofTile = createRoofTileTextures(maxAnisotropy);
+  const woodPlankAlbedo = createWoodPlankTexture(maxAnisotropy);
+  const fabric = createFabricTextures(maxAnisotropy);
+  const tireNormal = createTireNormalTexture(maxAnisotropy);
+  const waterNormal = createWaterNormalTexture(maxAnisotropy);
+  const metalRoughness = createMetalRoughnessTexture(maxAnisotropy);
 
   return {
     sandAlbedo: sand.albedo,
@@ -591,6 +906,20 @@ export function createProceduralTextures(
     contactShadow,
     tireTrack,
     stormWall,
+    cityGlassAlbedo: cityGlass.albedo,
+    cityGlassNormal: cityGlass.normal,
+    cityGlassRoughness: cityGlass.roughness,
+    brickFacadeAlbedo: brickFacade.albedo,
+    brickFacadeNormal: brickFacade.normal,
+    cottageWallAlbedo,
+    roofTileAlbedo: roofTile.albedo,
+    roofTileNormal: roofTile.normal,
+    woodPlankAlbedo,
+    fabricNormal: fabric.normal,
+    fabricAlbedo: fabric.albedo,
+    tireNormal,
+    waterNormal,
+    metalRoughness,
     dispose() {
       sand.albedo.dispose();
       sand.normal.dispose();
@@ -613,6 +942,20 @@ export function createProceduralTextures(
       contactShadow.dispose();
       tireTrack.dispose();
       stormWall.dispose();
+      cityGlass.albedo.dispose();
+      cityGlass.normal.dispose();
+      cityGlass.roughness.dispose();
+      brickFacade.albedo.dispose();
+      brickFacade.normal.dispose();
+      cottageWallAlbedo.dispose();
+      roofTile.albedo.dispose();
+      roofTile.normal.dispose();
+      woodPlankAlbedo.dispose();
+      fabric.albedo.dispose();
+      fabric.normal.dispose();
+      tireNormal.dispose();
+      waterNormal.dispose();
+      metalRoughness.dispose();
     },
   };
 }
